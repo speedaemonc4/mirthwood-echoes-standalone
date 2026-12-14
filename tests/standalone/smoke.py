@@ -66,6 +66,57 @@ def start(root):
         assert not (root / "private profile/postgres/postmaster.pid").exists()
 
 
+def check_recall(world, say, resident, twin):
+    def day(number):
+        world["day"] = number
+        api("/api/module/heartbeat", dict(version="fixture", world=world))
+
+    def talk(words, reply=None, actor=resident):
+        packet = dict(say(words), actor=actor)
+        line = reply or "Let me think."
+        Model.samples[words] = json.dumps(dict(topic="Small Talk", flow="follow",
+                                               warm=line, neutral=line, cool=line, commitments=[]))
+        start = len(Model.calls)
+        ready = api("/api/dialogue/prepare", packet)
+        assert ready["state"] == "ready" and api("/api/dialogue/prepare", packet) == ready
+        calls = [c for c in Model.calls[start:] if c["messages"][1]["content"] == words]
+        assert len(calls) == 1
+        if reply:
+            assert api("/api/dialogue/finish", dict(packet, reaction="neutral"))["state"] == "complete"
+            return packet["id"]
+        prompt = calls[0]["messages"][0]["content"].split("\nRecall: ", 1)[1]
+        return json.JSONDecoder().raw_decode(prompt)[0].get("conversationRecaps", [])
+
+    lantern = "Where did you hide the amber lantern?"
+    ribbon = "Who took the violet ribbon?"
+    locket = "Who took the ivory locket?"
+    goblet = "Where is the silver goblet?"
+    source = talk(lantern, "Beneath the south bridge.")
+    talk(ribbon, "It was Elin. I was mistaken. Bess took it.")
+    talk(locket, "It was Oscar. I take that back.")
+    talk(goblet, "*looks away*")
+    talk("Where did you stash the brass key?", "Behind the haystack.")
+    for place in ("barn", "pond", "mill"):
+        talk(f"Have you seen the amber lantern near the {place}?", "No, I haven't.")
+    day(11)
+    day(14)
+    question, = talk(lantern)
+    answer, = question["reply"]
+    assert question["source"] == answer["source"] == source and question["speakerKey"] == "player"
+    assert answer["speakerKey"] == resident and answer["toKey"] == "player" and "south bridge" in answer["note"]
+    assert not talk(lantern, actor=twin)
+    corrected, = talk(ribbon)
+    assert "Bess took it" in str(corrected["reply"]) and "Oscar" not in str(corrected)
+    withdrawn, = talk(locket)
+    assert "Withdrew" in withdrawn["reply"][0]["correction"]["note"] and "Bess" not in str(withdrawn)
+    assert not any(row.get("reply") for row in talk(goblet))
+    both = talk("Who took the violet ribbon and where did you stash the brass key?")
+    assert len(both) == 2 and "Bess took it" in str(both) and "haystack" in str(both)
+    day(40)
+    assert not talk(lantern)
+    print("PASS paired recall, attribution, two subjects, corrections, privacy, replay and expiry")
+
+
 def check(root, model):
     library = root / "Test Library"
     steam = root / "Steam/steamapps"
@@ -133,7 +184,7 @@ def check(root, model):
         roster = {p["owner"]:p["key"] for p in api("/api/saves/"+campaign+"/characters")}
         a, twin = roster["East-NPC"], roster["West-NPC"]
         api("/api/options", dict(provider="openai_compatible", replyTokens=80, dailyDays=2), "PUT", 204)
-        world = dict(slot=0, created=created, player="p", day=10)
+        world = dict(slot=0, created=created, player="p", day=10, memorySession=str(uuid.uuid4()))
         api("/api/module/heartbeat", dict(version="fixture", world=world))
         def say(text):
             return dict(id=str(uuid.uuid4()), campaign=campaign, actor=a, text=text)
@@ -149,6 +200,7 @@ def check(root, model):
         Model.samples["group speaker"] = json.dumps(dict(words="Hello there.", to=twin, ownTopic="Small Talk", farewell="x"*1205))
         result = api("/api/dialogue/group", group)
         assert result["to"] == twin and result["words"] == "Hello there." and result["farewell"] == ""
+        check_recall(world, say, a, twin)
         assert slot.read_bytes() == original
         print("PASS save import, oversized slot ignored, dialogue replay, group recipient and malformed speech")
         plugin = game / "BepInEx/plugins/MirthwoodEchoes/Mirthwood.Echoes.dll"

@@ -115,6 +115,7 @@ internal static partial class DialogueRecaps
 
     internal const string Instructions = """
         conversationRecaps are short notes from conversations you heard. Each note belongs to its named speaker.
+        A reply lists what the other speaker said in that same exchange. It may only partly answer the question or change the subject.
         When a note answers the player's question, use its specific place, action or outcome in your answer, including a parting.
         Recall a speaker's account as something they told you. Keep their uncertainty or disagreement. A question or a list of subjects establishes only what was discussed.
         Read fragments in the original speaker's voice and keep nested speech with the person quoted. The original addressee in to can be different from a witness.
@@ -364,6 +365,17 @@ internal static partial class DialogueRecaps
         FROM chosen GROUP BY entry,mode
         """;
 
+    // Only private Talk records both sides under one turn ID. Recheck eligibility for
+    // every reply part. A nearby line, group cue or quest offer is not a paired answer.
+    const string ReplyParts = """
+        SELECT r.* FROM eligible r
+        WHERE p.mode='private' AND p.pos=1 AND p.question AND p.speaker='player'
+          AND (r.source,r.mode,r.session,r.day,r.age)=(p.source,p.mode,p.session,p.day,p.age)
+          AND r.anchor IS NOT DISTINCT FROM p.anchor AND r.audience=p.audience
+          AND r.pos=2 AND r.speaker=@a AND r.speaker=p.to_key AND r.to_key='player'
+          AND r.detail !~ '^(Gestured about |Made a gesture\.|Exchanged a few words\.)'
+        """;
+
     internal static async Task<JsonNode?> Recall(Database db,string campaign,string actor,int day,bool scoped,Guid? head,
         string question,string[]? audience,string currentSpeaker)
     {
@@ -384,8 +396,14 @@ internal static partial class DialogueRecaps
         var sql = $"""
             WITH eligible AS NOT MATERIALIZED ({Eligible}
                 AND (@listeners::text[] IS NULL OR p.mode='group' AND p.audience @> @listeners)
+            ), focus_terms AS MATERIALIZED (
+              -- Use the same event synonyms as the search itself. "Landed" must
+              -- cover "caught" even when a later question uses the literal verb.
+              SELECT term,to_tsquery('english',term) AS query FROM unnest(@focus_terms::text[]) term
             ), matches AS (
               SELECT p.*,(p.speaker=@who) AS addressed,coalesce(strpos(@names,' '||lower(p.to_name)||' ')>0,false) AS named_target,length(p.keywords) AS specificity,
+                ARRAY(SELECT term FROM focus_terms WHERE p.search @@ query) AS hits,
+                EXISTS ({ReplyParts} AND NOT r.question) AS answered,
                 ts_rank(p.search,to_tsquery('english',@focus)) + coalesce(ts_rank(p.search,to_tsquery('english',nullif(@related,''))),0) AS words,
                 coalesce(ts_rank(p.search,to_tsquery('english',nullif(@event,''))),0) AS event_words,
                 cardinality(ARRAY(SELECT unnest(p.concepts) INTERSECT SELECT unnest(@subjects::text[]))) AS subject,
@@ -394,10 +412,11 @@ internal static partial class DialogueRecaps
                 AND (@item='' OR p.search @@ plainto_tsquery('english',@item) AND
                   to_tsvector('english',coalesce(substring(p.detail FROM @loan_arg),p.detail)) @@ plainto_tsquery('english',@item))
             ), ranked AS (
-              SELECT *,dense_rank() OVER(ORDER BY (subject>0 OR words>0) DESC,subject DESC,meaning DESC,named_target DESC,event_words DESC,(question=@requests) DESC,(words>0) DESC) AS tier FROM matches
+              SELECT *,dense_rank() OVER(ORDER BY (subject>0 OR words>0) DESC,subject DESC,meaning DESC,named_target DESC,event_words DESC,
+                (question=@requests OR answered) DESC,(words>0) DESC) AS tier FROM matches
             ), best AS MATERIALIZED (
               SELECT source,pos,sentence,corrects_source,corrects_pos,corrects_sentence,day,mode,detail,speaker,name,to_key,to_name,
-                question,words,addressed,specificity,said_at,seq FROM ranked WHERE tier=1
+                question,words,addressed,specificity,said_at,seq,session,age,anchor,audience,hits,answered,subject FROM ranked WHERE tier=1
             ), accounts AS (
               -- Originals are already unique by source position. Only linked amendments can share a root.
               SELECT * FROM best WHERE corrects_source IS NULL
@@ -408,23 +427,51 @@ internal static partial class DialogueRecaps
                 ORDER BY r.corrects_source,r.corrects_pos,r.corrects_sentence,r.words DESC,r.said_at DESC,r.seq DESC,r.source,r.pos,r.sentence)
             ), relevant AS (
               SELECT DISTINCT ON(detail,speaker,to_key) * FROM accounts
-              ORDER BY detail,speaker,to_key,question,words DESC,said_at DESC,source,pos,sentence
+              ORDER BY detail,speaker,to_key,answered DESC,question,words DESC,said_at DESC,source,pos,sentence
+            ), ordered AS MATERIALIZED (
+              -- For a recognized topic keep the original account ahead of later
+              -- questions that merely repeat it (e.g. the day's fishing story).
+              SELECT *,row_number() OVER(ORDER BY (subject>0 AND question),
+                CASE WHEN @phrase<>'' THEN to_tsvector('english',detail) @@ phraseto_tsquery('english',@phrase) ELSE false END DESC,
+                CASE WHEN subject=0 THEN cardinality(hits) END DESC,question,words DESC,addressed DESC,specificity DESC,said_at DESC,source,pos,sentence) AS priority
+              FROM relevant
             ), selected AS (
-              SELECT *,CASE WHEN @phrase<>'' THEN to_tsvector('english',detail) @@ phraseto_tsquery('english',@phrase) ELSE false END AS event_phrase
-              FROM relevant ORDER BY question,event_phrase DESC,words DESC,addressed DESC,specificity DESC,said_at DESC,source,pos,sentence LIMIT 2
-            )
-            SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('source',p.source,'position',p.pos,'sentence',p.sentence,'day',p.day,
+              -- Spend the second slot on a different subject first. A shared verb alone
+              -- should not displace the answer. Equal coverage can be conflicting accounts.
+              SELECT p.* FROM ordered p CROSS JOIN ordered top_hit
+              WHERE top_hit.priority=1 AND (p.priority=1 OR
+                (NOT (p.source=top_hit.source AND (p.answered OR top_hit.answered))
+                 AND NOT (p.subject=0 AND p.hits <@ top_hit.hits AND cardinality(p.hits)<cardinality(top_hit.hits))))
+              ORDER BY (p.priority=1) DESC,(NOT p.hits <@ top_hit.hits) DESC,p.priority LIMIT 2
+            ), parts AS (
+              SELECT priority,false AS paired,source,pos,sentence FROM selected
+              UNION ALL
+              SELECT p.priority,true,a.source,a.pos,a.sentence FROM selected p
+              CROSS JOIN LATERAL ({ReplyParts}) a
+              WHERE p.answered AND NOT (a.corrects_source IS NOT DISTINCT FROM p.source AND a.corrects_pos=2
+                AND a.corrects_sentence>=0)
+            ), rendered AS (
+              -- Originals and their replies go through the same correction and uncertainty checks.
+              SELECT k.priority,k.paired,p.sentence,jsonb_strip_nulls(jsonb_build_object(
+                'source',p.source,'position',p.pos,'sentence',p.sentence,'day',p.day,
               'speaker',p.name,'speakerKey',p.speaker,'to',p.to_name,'toKey',p.to_key,'kind',p.mode,
               'note',CASE WHEN rev.source IS NULL THEN p.detail ELSE {RevisedDetail} END) ||
               CASE WHEN rev.source IS NULL THEN jsonb_build_object() ELSE jsonb_build_object(
                 CASE WHEN rev.possible_targets IS NULL THEN 'correction' ELSE 'uncertainty' END,jsonb_build_object('source',rev.source,'position',rev.pos,'sentence',rev.sentence,
                   'day',rev.day,'speakerKey',rev.speaker,'to',rev.to_name,'toKey',rev.to_key,'note',rev.detail,
-                  'targetUnclear',CASE WHEN rev.corrects_sentence=-1 OR rev.possible_targets IS NOT NULL THEN true END)) END)
-              ORDER BY p.question,p.event_phrase DESC,p.words DESC,p.addressed DESC,p.specificity DESC,p.said_at DESC,p.source,p.pos,p.sentence)::text
-            FROM selected p {Revision}
+                  'targetUnclear',CASE WHEN rev.corrects_sentence=-1 OR rev.possible_targets IS NOT NULL THEN true END)) END) AS note
+              FROM parts k JOIN eligible p USING(source,pos,sentence) {Revision}
+            ), exchanges AS (
+              SELECT priority,(jsonb_agg(note) FILTER(WHERE NOT paired))->0 AS root,
+                jsonb_agg(note ORDER BY sentence) FILTER(WHERE paired) AS reply
+              FROM rendered GROUP BY priority
+            )
+            SELECT jsonb_agg(root || CASE WHEN reply IS NULL THEN jsonb_build_object()
+              ELSE jsonb_build_object('reply',reply) END ORDER BY priority)::text FROM exchanges
             """;
         return await db.ScopedOne(sql,scoped,head,("c",campaign),("a",actor),("day",day),("who",currentSpeaker),
             ("terms",Query([..terms,..related])),("focus",Query(focus)),("related",Query(related)),("subjects",Concepts(focus)),("concepts",Concepts(terms)),("listeners",audience),
+            ("focus_terms",focus.Select(w=>Query([w])).Distinct().ToArray()),
             ("names",names),("requests",seeksRequest),("event",eventQuery),("phrase",AskedEventPhrase(inquiry)),
             ("item",related.Length==0 ? "" : RequestedLoanItem(inquiry)),("loan_arg",StoredLoanObject));
     }
