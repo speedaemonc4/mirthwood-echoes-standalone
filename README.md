@@ -41,7 +41,7 @@ $receipt = Read-Host 'Full path to the passing receipt.json'
 pwsh -File scripts/Build-Standalone.ps1 -Receipt $receipt -Destination D:\Builds\EchoesStandalone -SpeechCache D:\Builds\EchoesSpeechCache
 ```
 
-For compatibility with an existing Dwemer 0.9.0 installation, first fetch the original release tag locally with `git fetch --no-tags https://github.com/Dwemer-Dynamics/mirthwood-echoes.git refs/tags/v0.9.0:refs/tags/v0.9.0`. Add `-PublishedPackage $loader` to the packaging command. This option reuses the original game DLL after checking that the game source is unchanged. A separately compiled DLL can otherwise trigger an installation conflict.
+Version 0.9.1 builds the same Steam plugin for both editions. When switching editions, close the other one before starting Echoes. A fresh profile recognizes the published 0.9.0 plugin and preserves independently changed files. Use the original ZIP only as the loader source.
 
 The [packager](scripts/Build-Standalone.ps1) checks the full server package and verifies every file in the resulting ZIP. For testing, run `python -B tests/standalone/smoke.py <extracted-package-folder> <temporary-parent-folder>` using existing directories. The smoke test uses synthetic saves, a test database, and a local model fixture. It intercepts the request to start Steam.
 
