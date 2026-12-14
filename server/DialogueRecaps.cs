@@ -369,7 +369,13 @@ internal static partial class DialogueRecaps
     // every reply part. A nearby line, group cue or quest offer is not a paired answer.
     const string ReplyParts = """
         SELECT r.* FROM eligible r
-        WHERE p.mode='private' AND p.pos=1 AND p.question AND p.speaker='player'
+        WHERE p.mode='private' AND p.pos=1 AND p.speaker='player'
+          AND (p.question OR (p.detail !~ '^(Gestured about |Made a gesture\.)' AND EXISTS (
+            -- "I lost my brooch. Have you seen it?" The subject is in the preceding sentence.
+            SELECT FROM eligible q WHERE (q.source,q.pos,q.session,q.speaker,q.mode,q.day,q.age)=
+              (p.source,p.pos,p.session,p.speaker,p.mode,p.day,p.age)
+              AND q.anchor IS NOT DISTINCT FROM p.anchor AND q.audience=p.audience
+              AND q.sentence=p.sentence+1 AND q.question AND q.keywords='')))
           AND (r.source,r.mode,r.session,r.day,r.age)=(p.source,p.mode,p.session,p.day,p.age)
           AND r.anchor IS NOT DISTINCT FROM p.anchor AND r.audience=p.audience
           AND r.pos=2 AND r.speaker=@a AND r.speaker=p.to_key AND r.to_key='player'
@@ -386,6 +392,7 @@ internal static partial class DialogueRecaps
         if(focus.Length == 0) focus = terms;
         else terms = focus.Concat(terms).Distinct().ToArray();
         string inquiry = asked.Length>0 ? asked : question;
+        bool compound = Regex.IsMatch(asked,@"\?\s+|\b(?:and|or)\s+(?:who|what|where|when|which|why|how|did|do|is|are|was|were)\b",RegexOptions.IgnoreCase);
         bool seeksRequest = Regex.IsMatch(inquiry,@"\b(?:asked|requested)\b|\bdid\s+(?:\w+\s+){1,3}(?:ask|request)\b",RegexOptions.IgnoreCase);
         // An invitation can be worded as a question or a statement. Rank the named
         // event before the wording of the speech act (e.g. which supper was offered).
@@ -403,12 +410,17 @@ internal static partial class DialogueRecaps
             ), matches AS (
               SELECT p.*,(p.speaker=@who) AS addressed,coalesce(strpos(@names,' '||lower(p.to_name)||' ')>0,false) AS named_target,length(p.keywords) AS specificity,
                 ARRAY(SELECT term FROM focus_terms WHERE p.search @@ query) AS hits,
-                EXISTS ({ReplyParts} AND NOT r.question) AS answered,
+                reply.signature,reply.signature IS NOT NULL AS answered,
                 ts_rank(p.search,to_tsquery('english',@focus)) + coalesce(ts_rank(p.search,to_tsquery('english',nullif(@related,''))),0) AS words,
                 coalesce(ts_rank(p.search,to_tsquery('english',nullif(@event,''))),0) AS event_words,
                 cardinality(ARRAY(SELECT unnest(p.concepts) INTERSECT SELECT unnest(@subjects::text[]))) AS subject,
                 cardinality(ARRAY(SELECT unnest(p.concepts) INTERSECT SELECT unnest(@concepts::text[]))) AS meaning
-              FROM eligible p WHERE (p.search @@ to_tsquery('english',@terms) OR p.concepts && @concepts)
+              FROM eligible p
+              LEFT JOIN LATERAL (
+                SELECT array_agg(a.detail ORDER BY a.sentence) AS signature
+                FROM ({ReplyParts}) a HAVING bool_or(NOT a.question)
+              ) reply ON true
+              WHERE (p.search @@ to_tsquery('english',@terms) OR p.concepts && @concepts)
                 AND (@item='' OR p.search @@ plainto_tsquery('english',@item) AND
                   to_tsvector('english',coalesce(substring(p.detail FROM @loan_arg),p.detail)) @@ plainto_tsquery('english',@item))
             ), ranked AS (
@@ -416,7 +428,8 @@ internal static partial class DialogueRecaps
                 (question=@requests OR answered) DESC,(words>0) DESC) AS tier FROM matches
             ), best AS MATERIALIZED (
               SELECT source,pos,sentence,corrects_source,corrects_pos,corrects_sentence,day,mode,detail,speaker,name,to_key,to_name,
-                question,words,addressed,specificity,said_at,seq,session,age,anchor,audience,hits,answered,subject FROM ranked WHERE tier=1
+                question,words,addressed,specificity,said_at,seq,session,age,anchor,audience,hits,answered,signature,subject,tier
+              FROM ranked WHERE tier=1 OR (@compound AND cardinality(hits)>0)
             ), accounts AS (
               -- Originals are already unique by source position. Only linked amendments can share a root.
               SELECT * FROM best WHERE corrects_source IS NULL
@@ -426,12 +439,13 @@ internal static partial class DialogueRecaps
                   (b.source,b.pos,b.sentence)=(r.corrects_source,r.corrects_pos,r.corrects_sentence))
                 ORDER BY r.corrects_source,r.corrects_pos,r.corrects_sentence,r.words DESC,r.said_at DESC,r.seq DESC,r.source,r.pos,r.sentence)
             ), relevant AS (
-              SELECT DISTINCT ON(detail,speaker,to_key) * FROM accounts
-              ORDER BY detail,speaker,to_key,answered DESC,question,words DESC,said_at DESC,source,pos,sentence
+              -- A repeated question can have a different answer on another visit.
+              SELECT DISTINCT ON(detail,speaker,to_key,signature) * FROM accounts
+              ORDER BY detail,speaker,to_key,signature,tier,question,words DESC,said_at DESC,source,pos,sentence
             ), ordered AS MATERIALIZED (
               -- For a recognized topic keep the original account ahead of later
               -- questions that merely repeat it (e.g. the day's fishing story).
-              SELECT *,row_number() OVER(ORDER BY (subject>0 AND question),
+              SELECT *,row_number() OVER(ORDER BY tier,(subject>0 AND question),
                 CASE WHEN @phrase<>'' THEN to_tsvector('english',detail) @@ phraseto_tsquery('english',@phrase) ELSE false END DESC,
                 CASE WHEN subject=0 THEN cardinality(hits) END DESC,question,words DESC,addressed DESC,specificity DESC,said_at DESC,source,pos,sentence) AS priority
               FROM relevant
@@ -440,7 +454,8 @@ internal static partial class DialogueRecaps
               -- should not displace the answer. Equal coverage can be conflicting accounts.
               SELECT p.* FROM ordered p CROSS JOIN ordered top_hit
               WHERE top_hit.priority=1 AND (p.priority=1 OR
-                (NOT (p.source=top_hit.source AND (p.answered OR top_hit.answered))
+                ((p.tier=1 OR NOT p.hits <@ top_hit.hits)
+                 AND NOT (p.source=top_hit.source AND (p.answered OR top_hit.answered))
                  AND NOT (p.subject=0 AND p.hits <@ top_hit.hits AND cardinality(p.hits)<cardinality(top_hit.hits))))
               ORDER BY (p.priority=1) DESC,(NOT p.hits <@ top_hit.hits) DESC,p.priority LIMIT 2
             ), parts AS (
@@ -471,7 +486,7 @@ internal static partial class DialogueRecaps
             """;
         return await db.ScopedOne(sql,scoped,head,("c",campaign),("a",actor),("day",day),("who",currentSpeaker),
             ("terms",Query([..terms,..related])),("focus",Query(focus)),("related",Query(related)),("subjects",Concepts(focus)),("concepts",Concepts(terms)),("listeners",audience),
-            ("focus_terms",focus.Select(w=>Query([w])).Distinct().ToArray()),
+            ("focus_terms",focus.Select(w=>Query([w])).Distinct().ToArray()),("compound",compound),
             ("names",names),("requests",seeksRequest),("event",eventQuery),("phrase",AskedEventPhrase(inquiry)),
             ("item",related.Length==0 ? "" : RequestedLoanItem(inquiry)),("loan_arg",StoredLoanObject));
     }

@@ -92,6 +92,9 @@ def check_recall(world, say, resident, twin):
     locket = "Who took the ivory locket?"
     goblet = "Where is the silver goblet?"
     source = talk(lantern, "Beneath the south bridge.")
+    talk(lantern, "Let me think.")
+    talk("I lost my coral brooch. Have you seen it?", "Under the bench.")
+    talk("Did you see any trout?", "Down by the weir.")
     talk(ribbon, "It was Elin. I was mistaken. Bess took it.")
     talk(locket, "It was Oscar. I take that back.")
     talk(goblet, "*looks away*")
@@ -100,7 +103,8 @@ def check_recall(world, say, resident, twin):
         talk(f"Have you seen the amber lantern near the {place}?", "No, I haven't.")
     day(11)
     day(14)
-    question, = talk(lantern)
+    questions = talk(lantern)
+    question, = [q for q in questions if q["source"] == source]
     answer, = question["reply"]
     assert question["source"] == answer["source"] == source and question["speakerKey"] == "player"
     assert answer["speakerKey"] == resident and answer["toKey"] == "player" and "south bridge" in answer["note"]
@@ -110,8 +114,11 @@ def check_recall(world, say, resident, twin):
     withdrawn, = talk(locket)
     assert "Withdrew" in withdrawn["reply"][0]["correction"]["note"] and "Bess" not in str(withdrawn)
     assert not any(row.get("reply") for row in talk(goblet))
+    assert "bench" in str(talk("Where is my coral brooch?"))
     both = talk("Who took the violet ribbon and where did you stash the brass key?")
     assert len(both) == 2 and "Bess took it" in str(both) and "haystack" in str(both)
+    mixed = talk("Did you see any trout, and who took the violet ribbon?")
+    assert len(mixed) == 2 and "weir" in str(mixed) and "Bess took it" in str(mixed)
     day(40)
     assert not talk(lantern)
     print("PASS paired recall, attribution, two subjects, corrections, privacy, replay and expiry")
