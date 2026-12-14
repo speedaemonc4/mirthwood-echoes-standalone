@@ -26,14 +26,19 @@ public sealed class NativeProfile
     {
         if (paths.Game is null) return;
         var data = Path.Combine(paths.Game, "Mirthwood_Data");
-        knownAssembly = Matches(Path.Combine(data,"Managed","Assembly-CSharp.dll"),catalog.S("assemblySha256"));
-        knownAssets = knownAssembly && Matches(Path.Combine(data,"resources.assets"),catalog.S("resourcesSha256"));
+        var assembly = Digest(Path.Combine(data,"Managed","Assembly-CSharp.dll"));
+        if (assembly is null) return;
+        // Both builds use the same catalog. Never mix resources between builds.
+        bool updated = assembly == "A8AB3D987D5FE21929149B8B5DC21DACD6FE5589529E66BC0CD118073F2402A4";
+        knownAssembly = updated || assembly.Equals(catalog.S("assemblySha256"),StringComparison.OrdinalIgnoreCase);
+        var assets = updated ? "058ED956E53E243A2F6FCBF2F4CEFF94972A9D9E9A6BC4515144FADC19C26B28" : catalog.S("resourcesSha256");
+        knownAssets = knownAssembly && Digest(Path.Combine(data,"resources.assets"))?.Equals(assets,StringComparison.OrdinalIgnoreCase)==true;
     }
 
-    static bool Matches(string path,string expected)
+    static string? Digest(string path)
     {
-        try { using var file=File.OpenRead(path); return Convert.ToHexString(SHA256.HashData(file)).Equals(expected,StringComparison.OrdinalIgnoreCase); }
-        catch(IOException){return false;} catch(UnauthorizedAccessException){return false;}
+        try { using var file=File.OpenRead(path); return Convert.ToHexString(SHA256.HashData(file)); }
+        catch(IOException){return null;} catch(UnauthorizedAccessException){return null;}
     }
     static double? Number(JsonNode? n) => n is JsonValue j && j.TryGetValue<double>(out var value) && double.IsFinite(value) ? value : null;
     static string? NameOf(int id,string[] names) => id>=0 && id<names.Length?names[id]:null;
