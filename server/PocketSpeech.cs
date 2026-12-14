@@ -9,14 +9,17 @@ using Mirthwood.Echoes;
 public sealed record WordCue(int Ms,int End);
 public sealed record SpokenPart(string Voice,bool Narrated,int Start,int End,byte[] Audio,WordCue[] Cues,string Timing);
 
-// Dwemer owns the audio.cpp service. Echoes owns the recordings used as voice references.
 public sealed class PocketSpeech(VoiceCast cast) : IDisposable
 {
+    readonly SemaphoreSlim gate=new(1);
+    readonly WordAlignment words=new();
+#if ECHOES_STANDALONE
+    readonly LocalSpeech local=new();
+    public Task<bool> Available(CancellationToken ct) => local.Available(ct);
+#else
     readonly HttpClient http=new(new SocketsHttpHandler {
         UseProxy=false, AllowAutoRedirect=false, ConnectTimeout=TimeSpan.FromSeconds(2)
     }) { BaseAddress=new Uri("http://127.0.0.1:8086/"), Timeout=TimeSpan.FromSeconds(30) };
-    readonly SemaphoreSlim gate=new(1);
-    readonly WordAlignment words=new();
 
     public async Task<bool> Available(CancellationToken ct)
     {
@@ -29,6 +32,7 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
         catch(OperationCanceledException) when(!ct.IsCancellationRequested){return false;}
         catch(System.Text.Json.JsonException){return false;}
     }
+#endif
 
     public async Task<SpokenPart[]> Speak(JsonObject input,CancellationToken ct)
     {
@@ -42,6 +46,10 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
                 var line=text[part.Start..part.End];
                 string selected=part.Action?"narrator":voice;
                 var reference=cast.InstalledReference(selected);
+#if ECHOES_STANDALONE
+                var prompt=ReadSamples(await File.ReadAllBytesAsync(reference,ct));
+                byte[] wave=await local.Render(line,prompt,ct);
+#else
                 // Dwemer audio.cpp requires a length-delimited request body.
                 byte[] payload=JsonSerializer.SerializeToUtf8Bytes(new {
                     model="pocket-tts", input=line, voice_ref=reference, response_format="wav"
@@ -51,13 +59,17 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
                 using var reply=await http.PostAsync("v1/audio/speech",body,ct);
                 if(!reply.IsSuccessStatusCode)throw new UserError($"Dwemer could not speak this line (HTTP {(int)reply.StatusCode}).",503);
                 byte[] wave=await reply.Content.ReadAsByteArrayAsync(ct);
+#endif
                 var samples=ReadSamples(wave);
                 var cues=words.Align(line,samples,part.Start,Path.Combine(AppContext.BaseDirectory,"alignment"),out string timing);
                 result.Add(new(selected,part.Action,part.Start,part.End,wave,cues,timing));
             }
             return result.ToArray();
-        }catch(HttpRequestException){throw new UserError("Dwemer Pocket TTS is offline on port 8086.",503);}
+        }
+#if !ECHOES_STANDALONE
+        catch(HttpRequestException){throw new UserError("Dwemer Pocket TTS is offline on port 8086.",503);}
         catch(OperationCanceledException) when(!ct.IsCancellationRequested){throw new UserError("Dwemer Pocket TTS took too long to respond.",503);}
+#endif
         finally{gate.Release();}
     }
 
@@ -80,7 +92,7 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
                 at+=8+size+(size&1);
             }
         }
-        throw new UserError("Dwemer returned an unreadable speech recording.",502);
+        throw new UserError("Pocket TTS received an unreadable speech recording.",502);
     }
 
     static List<(int Start,int End,bool Action)> Sections(string text)
@@ -101,5 +113,14 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
         }
         Add(at,text.Length,false);return sections;
     }
-    public void Dispose(){http.Dispose();words.Dispose();gate.Dispose();}
+    public void Dispose()
+    {
+#if ECHOES_STANDALONE
+        local.Dispose();
+#else
+        http.Dispose();
+#endif
+        words.Dispose();
+        gate.Dispose();
+    }
 }

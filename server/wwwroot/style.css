@@ -46,3 +46,4 @@ select,input:not([type=checkbox]),textarea{border:1px solid #a69f85;border-radiu
 .voice-pickers select{width:100%;min-width:0}.voice-tuning{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem 1rem;align-items:end}
 .voice-tuning label{margin:0}.voice-tuning button{min-width:7rem}.voice-tuning output{grid-column:1}
 @media(max-width:580px){.voice-pickers{grid-template-columns:minmax(0,1fr);gap:.6rem}.voice-tuning{column-gap:.6rem}}
+.control-inner #server-switch[hidden]{display:none}

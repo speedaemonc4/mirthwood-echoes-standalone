@@ -35,12 +35,29 @@ public sealed class VoiceCast(Database db,RuntimePaths paths)
     public string InstalledReference(string id)
     {
         ValidateVoice(id,true);
+#if ECHOES_STANDALONE
+        var path=Path.Combine(AppContext.BaseDirectory,"bundle",PluginFolder,"Voices",id+".wav");
+#else
         var path=paths.Game is null?null:Path.Combine(paths.Game,PluginFolder,"Voices",id+".wav");
+#endif
         if(path==null||!File.Exists(path))throw new UserError("Install the Echoes voice pack to use this voice in game.",503);
         return path;
     }
-    public async Task<VoicePreferences> Settings() =>
-        (await db.Config("voices"))?.Deserialize<VoicePreferences>(Database.Json) ?? VoicePreferences.Fresh();
+    string? ExistingSettings=>paths.Game==null?null:Path.Combine(paths.Game,"BepInEx","config","mirthwood.echoes.voices.json");
+    public async Task<VoicePreferences> Settings()
+    {
+        var stored=(await db.Config("voices"))?.Deserialize<VoicePreferences>(Database.Json);
+        if(stored!=null)return stored;
+        // A fresh profile may share the game with an earlier Echoes installation.
+        if(ExistingSettings is string file && File.Exists(file)&&new FileInfo(file).Length<=256*1024){
+            try{
+                var existing=JsonSerializer.Deserialize<VoicePreferences>(await File.ReadAllBytesAsync(file),Database.Json);
+                bool Valid(PlayerVoice? p)=>p!=null&&p.Pitch is >=-2 and <=2&&(p.Voice==null||Roster().Any(v=>v.Id==p.Voice));
+                if(existing?.Players!=null&&Valid(existing.Default)&&existing.Players.Values.All(Valid))return existing;
+            }catch(JsonException){}
+        }
+        return VoicePreferences.Fresh();
+    }
     public async Task<Dictionary<string,string>> AutomaticPlayers()
     {
         var players=await db.One("""
@@ -88,7 +105,10 @@ public sealed class VoiceCast(Database db,RuntimePaths paths)
     public async Task RefreshModuleSettings()
     {
         await edits.WaitAsync();
-        try{Publish(await Settings());}finally{edits.Release();}
+        try{
+            if(File.Exists(ExistingSettings)&&await db.Config("voices")==null)return;
+            Publish(await Settings());
+        }finally{edits.Release();}
     }
     void Publish(VoicePreferences settings)
     {

@@ -2,6 +2,12 @@
 
 ## Inbox
 
+- [ ] Provide a standalone Windows package with one-key chat setup, built-in speech and private local memory.
+  On 2026-12-14 the Windows companion, PostgreSQL and Pocket TTS passed isolated startup, spoken dialogue, shutdown and reopen checks. The cast and narrator generated 33 distinct clips. A live Steam playthrough and provider test remain open.
+
+- [ ] Harden provider switching, quest and recap parsing, group speech and save discovery.
+  On 2026-12-14 a Windows WebView fixture confirmed a failed provider switch cannot submit under the old account. Local tests covered fenced quest JSON, malformed group lines and oversized slot numbers. Recap persistence and the full in-game conversation flow still need verification.
+
 - [ ] Offer Ploofy as the default text provider on new setups and link players to its key signup beside the provider settings heading.
   On 2026-11-28 the Ploofy connector was prepared with the Swift model selected and the normal provider settings available. Authenticated Ploofy dialogue awaits the maintainer’s test key.
 

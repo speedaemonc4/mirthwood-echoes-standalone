@@ -5,6 +5,11 @@ using Microsoft.AspNetCore.DataProtection;
 using Npgsql;
 
 bool prepareOnly=args is ["--prepare-install"];
+#if ECHOES_STANDALONE
+if(!OperatingSystem.IsWindows()||args is not ["--standalone"])throw new InvalidOperationException("Start Echoes from the Windows companion.");
+var control=new StandaloneControl();
+args=[];
+#endif
 var builder=WebApplication.CreateBuilder(new WebApplicationOptions{Args=prepareOnly?[]:args,ContentRootPath=AppContext.BaseDirectory});
 var paths=new RuntimePaths(Environment.GetEnvironmentVariable("MIRTHWOOD_ECHOES_STATE")??"/var/lib/mirthwood-echoes",
     Environment.GetEnvironmentVariable("MIRTHWOOD_ECHOES_GAME") is {Length:>0} configuredGame?configuredGame:null,
@@ -17,7 +22,11 @@ builder.Services.Configure<HostOptions>(o=>o.ShutdownTimeout=TimeSpan.FromSecond
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.AspNetCore.Routing.EndpointMiddleware",LogLevel.Warning);
 builder.Services.AddSingleton(NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("MIRTHWOOD_ECHOES_DB")??"Host=/var/run/postgresql;Database=mirthwood_echoes;Username=mirthwood_echoes;Maximum Pool Size=12"));
-builder.Services.AddDataProtection().SetApplicationName(ModIdentity.Id).PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(paths.State,"keys")));
+var protection=builder.Services.AddDataProtection().SetApplicationName(ModIdentity.Id).PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(paths.State,"keys")));
+#if ECHOES_STANDALONE
+protection.ProtectKeysWithDpapi();
+Environment.SetEnvironmentVariable("MIRTHWOOD_ECHOES_DB",null);
+#endif
 builder.Services.AddSingleton(new HttpClient(new SocketsHttpHandler{AllowAutoRedirect=false,PooledConnectionLifetime=TimeSpan.FromMinutes(5)}){Timeout=Timeout.InfiniteTimeSpan});
 builder.Services.AddSingleton<Database>();builder.Services.AddSingleton<Providers>();builder.Services.AddSingleton<Conversation>();
 builder.Services.AddSingleton<NativeProfile>();builder.Services.AddSingleton<CharacterJournal>();
@@ -124,4 +133,11 @@ app.MapGet("/api/diagnostics",async(Database db,Saves saves,ModuleInstaller modu
       """),
     lastReply=await db.One("SELECT jsonb_build_object('firstMs',first_ms,'totalMs',total_ms,'state',state)::text FROM turns ORDER BY started DESC LIMIT 1")
 });
+#if ECHOES_STANDALONE
+control.Map(app);
+await app.StartAsync();
+StandaloneControl.Listening.TrySetResult();
+await control.Run(app);
+#else
 app.Run();
+#endif

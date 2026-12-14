@@ -20,17 +20,24 @@ internal static class Program
                 var opened=new List<string>();
                 CompanionLinks.Attach(core,"http://127.0.0.1:17841/",()=>form.Visible&&form.ContainsFocus,opened.Add);
                 var writes=0;
+                bool standalone=assets!=null&&args.Contains("--standalone"),failProvider=standalone;
                 core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
                 core.WebResourceRequested+=(_,e)=>{
                     if(e.Request.Method is "PUT" or "POST"){writes++;e.Response=env.CreateWebResourceResponse(Stream.Null,405,"Read-only test","");}
                     else {
                         var path=new Uri(e.Request.Uri).AbsolutePath;
-                        if(path=="/api/providers/openrouter")
+                        if(standalone&&path=="/api/control/runtime")
+                            e.Response=FixtureJson(env,new{mode="standalone",bridge=true,needsProvider=true});
+                        else if(standalone&&path=="/api/control")
+                            e.Response=FixtureJson(env,new{running=true,release="fixture",game=new{state="idle"},module=new{state="current",version="0.9.0"}});
+                        else if(failProvider&&path=="/api/providers/openrouter")
+                            e.Response=env.CreateWebResourceResponse(Stream.Null,503,"Fixture unavailable","");
+                        else if(path=="/api/providers/openrouter")
                             e.Response=FixtureJson(env,new{defaultModel="echoes-test-model",conversation="",memory="",hasKey=false,endpoint="https://openrouter.ai/api/v1/chat/completions"});
                         else if(assets!=null)e.Response=FixturePage(env,assets,path);
                     }
                 };
-                core.Navigate("http://127.0.0.1:17841/#providers");form.Activate();view.Focus();
+                core.Navigate("http://127.0.0.1:17841/"+(standalone?"":"#providers"));form.Activate();view.Focus();
                 async Task Until(string expression){
                     for(int i=0;i<100;i++){if(await core.ExecuteScriptAsync(expression)=="true")return;await Task.Delay(80);}
                     throw new Exception("Clipboard assertion failed: "+expression);
@@ -42,6 +49,21 @@ internal static class Program
                     await CheckHeaderLink(core,opened);
                     using var header=File.Create(Path.Combine(folder,"ploofy-header.png"));
                     await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,header);
+                }
+                if(standalone){
+                    await Until("location.hash==='#providers' && getComputedStyle(document.querySelector('#server-switch')).display==='none'");
+                    await Until("""
+                        (()=>{
+                            const pick=document.querySelector('main select'), form=pick.closest('.card');
+                            pick.value='openrouter';pick.dispatchEvent(new Event('change'));
+                            form.querySelector('.form-actions button').click();
+                            return form.inert&&pick.disabled;
+                        })()
+                        """);
+                    await Until("document.querySelector('main select').value==='ploofy' && !document.querySelector('main select').disabled && document.querySelector('#notice').textContent.includes('503')");
+                    if(writes!=0)throw new Exception("A pending provider switch allowed a stale save.");
+                    failProvider=false;
+                    Console.WriteLine("Standalone first-use page and failed provider switch passed");
                 }
                 await core.ExecuteScriptAsync("const picker=document.querySelector('main select');picker.value='openrouter';picker.dispatchEvent(new Event('change'));");
                 await Until("document.querySelector('#default-model')?.value==='echoes-test-model' && !!document.querySelector('#provider-key')");

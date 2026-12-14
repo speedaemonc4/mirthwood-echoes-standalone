@@ -11,7 +11,6 @@ import http.server
 import json
 import os
 from pathlib import Path
-import pwd
 import runpy
 import shutil
 import socket
@@ -97,6 +96,7 @@ def fixture_save(saves, slot, creation, day=10, visitor=False):
 
 
 def main(package, workspace):
+    import pwd
     account = pwd.getpwnam("mirthwood_echoes")
     token = uuid.uuid4().hex[:12]
     database = "mirthwood_echoes_test_" + token

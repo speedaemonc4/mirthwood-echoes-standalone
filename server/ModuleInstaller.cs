@@ -30,6 +30,10 @@ public sealed class ModuleInstaller(RuntimePaths paths,VoiceCast voices,ILogger<
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
+#if ECHOES_STANDALONE
+        // A second copy must fail to bind before it touches the Steam install.
+        await StandaloneControl.Listening.Task.WaitAsync(stop);
+#endif
         while (!stop.IsCancellationRequested)
         {
             var installation=await Check(stop,true);

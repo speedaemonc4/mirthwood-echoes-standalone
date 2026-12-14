@@ -30,6 +30,13 @@ public sealed class Providers(Database db,IDataProtectionProvider protection,Htt
     public async Task<Options> Options()=> (await db.Config("options"))?.Deserialize<Options>(Database.Json)??new();
     async Task<Profile> Get(string id)=> (await db.Config("profile/"+Find(id).Id))?.Deserialize<Profile>(Database.Json)
         ??new Profile(DefaultModel:id=="ploofy"?"swift":"");
+    internal async Task<bool> SetupNeeded()
+    {
+        var id=(await Options()).Provider;
+        var profile=await Get(id);
+        return Resolve(profile,"conversation")=="" || Resolve(profile,"memory")=="" ||
+            (id switch{"openai_compatible"=>profile.Endpoint=="","codex_subscription"=>false,_=>profile.Secret==""});
+    }
     public async Task<object> Public(string id)
     {
         var p=await Get(id);

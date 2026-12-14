@@ -134,7 +134,11 @@ public sealed partial class Conversation
         JsonObject answer;
         try{answer=JsonNode.Parse(envelope) as JsonObject??throw new UserError("Could not read the group reply.",502);}
         catch(System.Text.Json.JsonException){throw new UserError("Could not read the group reply.",502);}
-        string words=CharacterLine(answer.Required("words",650),actor.S("name"));
+        if(answer["words"] is not JsonValue value || !value.TryGetValue<string>(out var spoken) || spoken.Length>650)
+            throw new UserError("Invalid group speech.",502);
+        string words=CharacterLine(spoken.Trim(),actor.S("name"));
+        string farewell=answer["farewell"] is JsonValue goodbye&&goodbye.TryGetValue<string>(out var partingLine)&&partingLine.Length<=650
+            ?CharacterLine(partingLine,actor.S("name")):"";
         if(words.Length==0)throw new UserError("The resident did not speak.",502);
         string to=answer.S("to");
         if(to!="player"&&to!="group"){
@@ -143,7 +147,7 @@ public sealed partial class Conversation
         }
         var result=new JsonObject{["words"]=words,["to"]=to,["ownTopic"]=TalkTopics.Resolve(answer.S("ownTopic"),words),
             ["receivedTopic"]=question.Length==0?"None":TalkTopics.Resolve(answer.S("receivedTopic"),question),
-            ["previous"]=latest?["id"]?.DeepClone(),["farewell"]=CharacterLine(answer.S("farewell"),actor.S("name")),
+            ["previous"]=latest?["id"]?.DeepClone(),["farewell"]=farewell,
             ["playerParting"]=latest.S("speaker")=="player"&&bool.TryParse(answer.S("playerParting"),out bool parting)&&parting,
             ["yieldToPlayer"]=bool.TryParse(answer.S("yieldToPlayer"),out bool yieldPlayer)&&yieldPlayer,
             ["positiveDesireCostPercent"]=opt.PositiveDesireCostPercent,["residents"]=roster.DeepClone()};

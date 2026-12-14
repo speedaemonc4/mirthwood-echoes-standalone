@@ -21,6 +21,7 @@ def check_quest_guards(api, model, say, twin, checked):
         assert confirmed["state"] == "complete"
         return confirmed
     sample("opening", "offer")
+    model.samples["quest/opening"] = "```json\n" + model.samples["quest/opening"] + "\n```"
     confirm(root)
     api(turn_api, dict(root,offer=dict(offer,terms="Deliver gold.")), status=409)
     api(turn_api, dict(root,actor=twin), status=409)

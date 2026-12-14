@@ -24,6 +24,7 @@ internal sealed class WordAlignment : IDisposable
     {
         if(tried)return decoder!=IntPtr.Zero;
         tried=true;
+        if(OperatingSystem.IsWindows())root=Path.GetRelativePath(Environment.CurrentDirectory,root);
         if(!File.Exists(Path.Combine(root,"en-us","mdef")))return false;
         try{
             IntPtr config=ps_config_init(IntPtr.Zero);

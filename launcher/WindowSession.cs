@@ -1,7 +1,18 @@
 using System.Diagnostics;
 using System.Text;
 
-internal sealed class WindowSession : IDisposable
+internal interface IWindowSession : IDisposable
+{
+    bool Ending {get;}
+    Task Completion {get;}
+    string Error {get;}
+    Task WaitForPage();
+    void Write(string line);
+    Task ResumeBackend();
+    void End();
+}
+
+internal sealed class WindowSession : IWindowSession
 {
     readonly Process child;
     readonly TaskCompletionSource ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -11,7 +22,7 @@ internal sealed class WindowSession : IDisposable
     public bool Ending=>inputClosed;
     public Task Completion {get;}
 
-    public WindowSession(string distro,Action<WindowSession,string> receive)
+    public WindowSession(string distro,Action<IWindowSession,string> receive)
     {
         var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"wsl.exe")){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,

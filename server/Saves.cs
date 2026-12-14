@@ -154,8 +154,9 @@ public sealed class Saves(RuntimePaths paths, Database db) : BackgroundService
         {
             if (!Directory.Exists(paths.Saves)) { Health="Save folder unavailable."; return; }
             var slots=Directory.EnumerateFiles(paths.Saves,"Slot*.savegame*")
-                .Select(f=>(file:new FileInfo(f),match:Regex.Match(Path.GetFileName(f),@"^Slot(\d+)\.savegame(?:\.b)?$")))
-                .Where(x=>x.match.Success).GroupBy(x=>int.Parse(x.match.Groups[1].Value)).ToList();
+                .Select(f=>(file:new FileInfo(f),match:Regex.Match(Path.GetFileName(f),@"^Slot([0-9]+)\.savegame(?:\.b)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)))
+                .Select(x=>(x.file,slot:int.TryParse(x.match.Groups[1].Value,out var slot)?slot:-1))
+                .Where(x=>x.slot>=0).GroupBy(x=>x.slot).ToList();
             var issues=new List<string>();
             foreach (var slot in slots)
             {

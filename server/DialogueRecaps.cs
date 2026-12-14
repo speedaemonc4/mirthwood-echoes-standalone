@@ -437,7 +437,7 @@ internal static partial class DialogueRecaps
         await providers.Generate(options with{ReplyTokens=400},instruction,JsonSerializer.Serialize(rows.Select((r,i)=>
             new{i,who=r.Speaker,words=r.Words,note=r.Note})),
             part=>{if(response.Length+part.Length>6000)throw new InvalidDataException("Oversized recap.");response.Append(part);return Task.CompletedTask;},ct,"memory");
-        if(JsonNode.Parse(response.ToString()) is not JsonArray highlights)return;
+        if(JsonNode.Parse(DialogueOutput.JsonEnvelope(response.ToString())) is not JsonArray highlights)return;
         foreach(var item in highlights.OfType<JsonObject>().Take(4)){
             if(item["i"] is not JsonValue index||!index.TryGetValue<int>(out int i)||i<0||i>=rows.Count)continue;
             var row=rows[i];string quote=item.S("quote").Trim();

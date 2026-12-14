@@ -131,7 +131,7 @@ public sealed partial class Conversation
                 if(wire.Length+part.Length>6000)throw new UserError("Quest response exceeded its limit.",502);
                 wire.Append(part);return Task.CompletedTask;
             },CancellationToken.None,dispatch:dispatch);
-            var result=JsonNode.Parse(wire.ToString()) as JsonObject??throw new UserError("Unreadable quest response.",502);
+            var result=JsonNode.Parse(DialogueOutput.JsonEnvelope(wire.ToString())) as JsonObject??throw new UserError("Unreadable quest response.",502);
             string intent=result.Required("intent",12),evidence=result.S("evidence").Trim();
             if(opening?intent!="offer":intent is not ("accept" or "decline" or "counter" or "question" or "unclear"))
                 throw new UserError("Unrecognized quest intent.",502);

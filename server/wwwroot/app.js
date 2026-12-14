@@ -89,21 +89,30 @@ async function optionsPage(g) {
 async function providersPage(g) {
   const [o,all] = await Promise.all([api('/api/options'),api('/api/providers')]);
   const picker = select(all.map(p => [p.id,p.name]),o.provider);
-  const form = el('div','card'), aside=el('aside','card'); let selection=0;
+  const form = el('div','card'), aside=el('aside','card'); let shown='',busy=false;
   async function show() {
-    const id=picker.value, seq=++selection;
-    const p=await api('/api/providers/'+id);
-    if(seq!==selection)return;
+    if(busy)return;
+    const id=picker.value;
+    busy=true;form.inert=true;picker.disabled=true;
+    let p;
+    try{p=await api('/api/providers/'+id);}
+    catch(e){picker.value=shown;throw e;}
+    finally{busy=false;form.inert=false;picker.disabled=false;}
+    if(g!==pageGeneration)return;
+    picker.value=shown=id;
     const d=input('text',p.defaultModel),chat=input('text',p.conversation),memory=input('text',p.memory);
     for (const i of [d,chat,memory]) { i.maxLength=200; i.autocomplete='off'; }
     const endpoint=input('url',p.endpoint), key=input('password'), clear=input('checkbox');
+    const firstKey=standaloneMode()&&id==='ploofy'&&!p.hasKey;
     key.autocomplete='new-password'; key.maxLength=8192; key.placeholder=p.hasKey?'Saved credential':'Enter API key';
     const identity=attach(el('div','stack'),field('Provider',picker));
-    const codexSignIn=select([['service','Echoes service account'],['windows','Windows Codex']],p.codexHost||'service');
+    const codexSignIn=standaloneMode()?select([['windows','Windows Codex']],'windows'):
+      select([['service','Echoes service account'],['windows','Windows Codex']],p.codexHost||'service');
     const effort=select([['','Model default'],...['low','medium','high','xhigh','max','ultra'].map(x=>[x,x==='xhigh'?'Extra high':x[0].toUpperCase()+x.slice(1)])],p.conversationEffort||'');
     if(id==='openai_compatible')identity.append(field('Chat completions endpoint',endpoint,'Use a full HTTPS URL or a localhost HTTP endpoint.'));
     if(id!=='codex_subscription'){
-      identity.append(pasteField('API key',key,'provider-key'));
+      identity.append(pasteField('API key',key,'provider-key',firstKey?
+        'Paste your Ploofy key, click Save changes, then Start Game. Voices run on your PC.':''));
       if(p.hasKey)identity.append(attach(el('label','hint'),clear,document.createTextNode(' Remove saved key')));
     }else identity.append(field('Codex sign-in',codexSignIn,'Choose the account that will generate replies.'));
     function showEffective(){
@@ -113,18 +122,22 @@ async function providersPage(g) {
     }
     for(const control of [d,chat,memory])control.oninput=showEffective;
     showEffective();
-    form.replaceChildren(section('Provider connection',identity),section('Models',attach(el('div','stack'),
+    const models=section('Models',attach(el('div','stack'),
       pasteField('Default model',d,'default-model','Used for every purpose unless you enter an override.'),
       attach(el('div','pair'),field('Conversation override',chat),field('Memory override',memory)),
-      id==='codex_subscription'&&field('Conversation reasoning',effort))),
-      actions(async b=>{
-        b.disabled=true;
+      id==='codex_subscription'&&field('Conversation reasoning',effort)));
+    const save=actions(async b=>{
+        if(busy||g!==pageGeneration||picker.value!==id||shown!==id)return;
+        if(firstKey&&!key.value.trim()){key.focus();tell('Paste your Ploofy API key first.');return;}
+        busy=true;picker.disabled=true;b.disabled=true;
         try{
           await api('/api/providers/'+id,'PUT',{defaultModel:d.value,conversation:chat.value,memory:memory.value,endpoint:endpoint.value,apiKey:key.value,clearKey:clear.checked,...(id==='codex_subscription'?{codexHost:codexSignIn.value,conversationEffort:effort.value}:{})});
           const latest=await api('/api/options');await api('/api/options','PUT',{...latest,provider:id});
-          tell('Provider and models saved.');await show();
-        }finally{b.disabled=false;}
-      }));
+          key.value='';tell('Provider and models saved.');
+        }finally{busy=false;picker.disabled=false;b.disabled=false;}
+        await show();
+      });
+    form.replaceChildren(section('Provider connection',identity),...(firstKey?[save,models]:[models,save]));
   }
   picker.onchange=()=>show().catch(e=>tell(e.message));
   await show();
@@ -236,6 +249,7 @@ let release=null,lastSessionPoll=0,polling=false,unplayable='';
 const steamLaunch='steam://rungameid/2272900';
 let runtime;
 function browserMode(){return runtime?.mode==='browser';}
+function standaloneMode(){return runtime?.mode==='standalone';}
 async function loadRuntime(){
   if(runtime)return runtime;
   try{runtime=await api('/api/control/runtime');}catch{runtime={mode:'desktop',bridge:true};}
@@ -308,11 +322,12 @@ async function updateControls(){
   if(!unplayable&&/^(Mirthwood is not installed|This Echoes package has no)/.test(launchNotice.textContent))launchNotice.textContent='';
   showGame(state.game);
   const toggle=document.querySelector('#server-switch'), check=document.querySelector('#module-install');
+  toggle.hidden=standaloneMode();
   toggle.setAttribute('aria-checked',String(state.running));
   document.querySelector('#switch-state').textContent=state.running?'On':'Off';
   const labels={current:'Check module',update:'Update module',missing:'Install module',game_missing:'Check installation',module_unavailable:'Check installation'};
   check.textContent=labels[state.module.state]||'Check module';
-  document.querySelector('#module-state').textContent=({current:'Module '+state.module.version+' installed',update:'Module update available',missing:'Module not installed',game_missing:'Game not installed',module_unavailable:'No game module in this package'})[state.module.state]||'Module status unknown';
+  document.querySelector('#module-state').textContent=({current:'Module '+state.module.version+' installed',update:'Module update available',missing:'Module not installed',game_missing:'Game not installed',module_unavailable:'No game module in this package'})[state.module.state]||state.module.detail||'Module status unknown';
   return state;
 }
 async function controlAction(action){
@@ -340,7 +355,7 @@ async function voicePage(g){
   if(g!==pageGeneration)return;
   const {cast,settings}=data;
   const panel=el('section','panel voice-card');
-  const service=el('p','hint','Checking Dwemer Pocket TTS…');
+  const service=el('p','hint',standaloneMode()?'Checking built-in voices…':'Checking Dwemer Pocket TTS…');
   service.setAttribute('role','status');
   const enabled=el('input');enabled.type='checkbox';enabled.id='voice-enabled';enabled.checked=settings.enabled;
   const onLabel=el('label','voice-enable');onLabel.htmlFor=enabled.id;onLabel.append(enabled,document.createTextNode('Enable voice playback'));
@@ -401,8 +416,9 @@ async function voicePage(g){
     polling=true;
     try{
       const state=await api('/api/voices/status');
-      service.textContent=state.connected?'Dwemer Pocket TTS is ready on port 8086.':'Dwemer Pocket TTS is offline. You can still play the voice samples.';
-    }catch{service.textContent='Could not check Dwemer Pocket TTS. You can still play the voice samples.';}
+      service.textContent=standaloneMode()?(state.connected?'Built-in Pocket TTS is ready. Voices run on this PC.':'Voice files unavailable. Extract the entire standalone ZIP and reopen Echoes.'):
+        state.connected?'Dwemer Pocket TTS is ready on port 8086.':'Dwemer Pocket TTS is offline. You can still play the voice samples.';
+    }catch{service.textContent='Could not check voice playback. You can still play the voice samples.';}
     finally{polling=false;if(g===pageGeneration)setTimeout(status,12000);}
   }
   status();
@@ -422,4 +438,8 @@ async function route(){
     apply([heading('Mirthwood: Echoes is unavailable'),el('p','error',e.message),button('Retry',route)],g);
   }
 }
-window.addEventListener('hashchange',route);loadRuntime().then(route);
+window.addEventListener('hashchange',route);
+loadRuntime().then(()=>{
+  if(standaloneMode()&&runtime.needsProvider&&!location.hash)history.replaceState(null,'','#providers');
+  return route();
+});

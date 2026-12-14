@@ -12,10 +12,19 @@ internal sealed class CompanionWindow : Form
     readonly System.Windows.Forms.Timer pulse=new(){Interval=1500};
     readonly Icon? windowIcon=File.Exists(IconPath)?new Icon(IconPath):null;
     static string IconPath=>Path.Combine(AppContext.BaseDirectory,"mirthwood-echoes.ico");
-    WindowSession? session;
+    IWindowSession? session;
     bool initialized,ending,closed,restoreBackend,backendOn;
     bool Up=>initialized&&!ending&&Visible&&WindowState!=FormWindowState.Minimized;
+#if ECHOES_STANDALONE
+    string game="";
+    bool external;
+    static void OpenBrowser()
+    {
+        using var opened=Process.Start(new ProcessStartInfo(Address){UseShellExecute=true});
+    }
+#else
     string distro="";
+#endif
 
     public CompanionWindow()
     {
@@ -46,9 +55,32 @@ internal sealed class CompanionWindow : Form
     async Task Initialize()
     {
         try{
+#if ECHOES_STANDALONE
+            game=StandaloneSession.FindGame()??"";
+            if(game==""){
+                using var choose=new FolderBrowserDialog{Description="Select the Steam folder containing Mirthwood.exe",UseDescriptionForTitle=true,ShowNewFolderButton=false};
+                if(choose.ShowDialog(this)!=DialogResult.OK){Close();return;}
+                game=choose.SelectedPath;
+                if(!StandaloneSession.IsGame(game))throw new IOException("Select the installed Mirthwood folder in steamapps\\common.");
+            }
+#else
             distro=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"distro.txt")).Trim();
+#endif
             var profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MirthwoodEchoes","WebView");
-            var env=await CoreWebView2Environment.CreateAsync(null,profile);
+            CoreWebView2Environment env;
+#if ECHOES_STANDALONE
+            try{env=await CoreWebView2Environment.CreateAsync(null,profile);}
+            catch(WebView2RuntimeNotFoundException){
+                // Keep the same visible owner and loopback server on Windows without WebView2.
+                external=true;browser.Visible=false;
+                var reopen=new Button{Dock=DockStyle.Bottom,Height=52,Text="Open Echoes in your browser"};
+                reopen.Click+=(_,_)=>{if(Up&&session?.Ending==false)try{OpenBrowser();}catch(System.ComponentModel.Win32Exception){}};
+                Controls.Add(reopen);reopen.BringToFront();
+                initialized=true;pulse.Start();await Reconcile();return;
+            }
+#else
+            env=await CoreWebView2Environment.CreateAsync(null,profile);
+#endif
             await browser.EnsureCoreWebView2Async(env);
             if(ending)return;
             var core=browser.CoreWebView2;
@@ -90,7 +122,14 @@ internal sealed class CompanionWindow : Form
             }
             ShowNotice("Opening Mirthwood: Echoes…");
             for(int attempt=0; ;attempt++){
+#if ECHOES_STANDALONE
+                var current=new StandaloneSession(AppContext.BaseDirectory,
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MirthwoodEchoes","Standalone"),
+                    game,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"AppData\LocalLow\Bad Ridge Games\Mirthwood\SaveData"),
+                    17841,Receive);
+#else
                 var current=new WindowSession(distro,Receive);
+#endif
                 session=current;current.Write(GameOpen()?"playing":"idle");
                 try{await current.WaitForPage();break;}
                 catch when(attempt<4&&Up&&current.Error.Contains("already exists",StringComparison.OrdinalIgnoreCase)){
@@ -104,6 +143,13 @@ internal sealed class CompanionWindow : Form
                 await live.ResumeBackend();if(!Up){await StopSession();return;}
                 restoreBackend=false;
             }
+#if ECHOES_STANDALONE
+            if(external){
+                ShowNotice("Keep this window open while you play.\n\nOpen "+Address+" in your browser to use Echoes.");
+                try{OpenBrowser();}catch(System.ComponentModel.Win32Exception){}
+                _=Watch(live);return;
+            }
+#endif
             if(browser.Source?.AbsoluteUri.StartsWith(Address,StringComparison.Ordinal)==true)browser.Reload();
             else browser.CoreWebView2.Navigate(Address);
             _=Watch(live);
@@ -112,7 +158,7 @@ internal sealed class CompanionWindow : Form
             if(Up)ShowNotice("The Web UI could not start.\n\n"+e.Message);
         }finally{transition.Release();}
     }
-    async Task Watch(WindowSession owned)
+    async Task Watch(IWindowSession owned)
     {
         await owned.Completion;
         if(Up&&ReferenceEquals(session,owned)){
@@ -126,7 +172,7 @@ internal sealed class CompanionWindow : Form
         try{await current.Completion.WaitAsync(TimeSpan.FromSeconds(18));}catch(TimeoutException){}
         current.Dispose();
     }
-    void Receive(WindowSession sender,string command)
+    void Receive(IWindowSession sender,string command)
     {
         if(IsDisposed||!IsHandleCreated)return;
         try{BeginInvoke(()=>{

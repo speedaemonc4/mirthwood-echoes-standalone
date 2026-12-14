@@ -10,4 +10,19 @@
     <Compile Include="../shared/VoiceAssignment.cs" Link="VoiceAssignment.cs" />
     <PackageReference Include="Npgsql" Version="8.0.9" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(EchoesStandalone)' == 'true'">
+    <DefineConstants>$(DefineConstants);ECHOES_STANDALONE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EchoesStandalone)' == 'true' and '$(EchoesSpeechDir)' != ''">
+    <Compile Include="../scripts/standalone/speech/LocalSpeech.cs" Link="LocalSpeech.cs" />
+    <Reference Include="sherpa-onnx" HintPath="$(EchoesSpeechDir)/sherpa-onnx.dll" Private="true" />
+    <Content Include="$(EchoesSpeechDir)/sherpa-onnx-c-api.dll;$(EchoesSpeechDir)/onnxruntime.dll;$(EchoesSpeechDir)/pocketsphinx.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(EchoesSpeechDir)/speech/**/*" Link="speech/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckStandaloneSpeech" BeforeTargets="PrepareForBuild" Condition="'$(EchoesStandalone)' == 'true'">
+    <Error Condition="'$(EchoesSpeechDir)' == '' or !Exists('$(EchoesSpeechDir)/speech/lm_main.int8.onnx')"
+           Text="Prepare the offline Pocket TTS files and set EchoesSpeechDir to their directory." />
+  </Target>
 </Project>

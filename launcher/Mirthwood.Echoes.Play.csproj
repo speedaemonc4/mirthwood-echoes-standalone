@@ -11,6 +11,12 @@
     <Description>Mirthwood: Echoes desktop companion</Description>
     <ApplicationIcon>mirthwood-echoes.ico</ApplicationIcon>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EchoesStandalone)' == 'true'">
+    <DefineConstants>$(DefineConstants);ECHOES_STANDALONE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EchoesStandalone)' != 'true'">
+    <Compile Remove="Standalone*.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="mirthwood-echoes.ico" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
