@@ -89,7 +89,11 @@ try {
     [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$local,$true)
     $relative
   })
-  dotnet build (Join-Path $root 'module') -c Release "-p:GameDir=$GameDir" "-p:LoaderCore=$loader\BepInEx\core" "-p:Version=$Version" "-p:InformationalVersion=$Release" -m:1 -p:UseSharedCompilation=false --nologo
+  # The game has one plugin path shared by all distributions. Keep the server's
+  # channel, repository revision and local symbol paths out of that DLL.
+  $moduleBuild=@("-p:Version=$Version","-p:InformationalVersion=$Version",
+    '-p:IncludeSourceRevisionInInformationalVersion=false','-p:DebugType=None')
+  dotnet build (Join-Path $root 'module') -c Release "-p:GameDir=$GameDir" "-p:LoaderCore=$loader\BepInEx\core" @moduleBuild -m:1 -p:UseSharedCompilation=false --nologo
   if($LASTEXITCODE){throw 'Module build failed.'}
   }
   dotnet publish (Join-Path $root 'server') -c Release "-p:Version=$Version" "-p:InformationalVersion=$Release" -m:1 -p:UseSharedCompilation=false -p:UseAppHost=false -o (Join-Path $package 'app') --nologo

@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.9.0</Version>
+    <Version>0.9.1</Version>
     <Product>Mirthwood: Echoes</Product>
     <ModId>mirthwood-echoes</ModId>
     <AssemblyTitle>$(Product)</AssemblyTitle>
