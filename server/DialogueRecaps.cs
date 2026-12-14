@@ -365,6 +365,10 @@ internal static partial class DialogueRecaps
         FROM chosen GROUP BY entry,mode
         """;
 
+    // Shared by compaction and lookup on the stored question. A social question
+    // with no search terms ("How are you?") need not refer to the preceding line.
+    const string FollowUp = @"(?i)(^|[^a-z])(it|them|that|those|one)[?.”'! ]*$";
+
     // Only private Talk records both sides under one turn ID. Recheck eligibility for
     // every reply part. A nearby line, group cue or quest offer is not a paired answer.
     const string ReplyParts = """
@@ -375,7 +379,12 @@ internal static partial class DialogueRecaps
             SELECT FROM eligible q WHERE (q.source,q.pos,q.session,q.speaker,q.mode,q.day,q.age)=
               (p.source,p.pos,p.session,p.speaker,p.mode,p.day,p.age)
               AND q.anchor IS NOT DISTINCT FROM p.anchor AND q.audience=p.audience
-              AND q.sentence=p.sentence+1 AND q.question AND q.keywords='')))
+              AND q.question AND q.detail ~ @follow_up AND q.keywords NOT LIKE '% %'
+              AND q.sentence BETWEEN p.sentence+1 AND p.sentence+3
+              AND q.sentence-p.sentence-1=(SELECT count(*) FROM eligible g
+                WHERE (g.source,g.pos,g.session)=(p.source,p.pos,p.session)
+                  AND g.sentence>p.sentence AND g.sentence<q.sentence
+                  AND g.detail ~ '^(Gestured about |Made a gesture\.)'))))
           AND (r.source,r.mode,r.session,r.day,r.age)=(p.source,p.mode,p.session,p.day,p.age)
           AND r.anchor IS NOT DISTINCT FROM p.anchor AND r.audience=p.audience
           AND r.pos=2 AND r.speaker=@a AND r.speaker=p.to_key AND r.to_key='player'
@@ -486,7 +495,7 @@ internal static partial class DialogueRecaps
             """;
         return await db.ScopedOne(sql,scoped,head,("c",campaign),("a",actor),("day",day),("who",currentSpeaker),
             ("terms",Query([..terms,..related])),("focus",Query(focus)),("related",Query(related)),("subjects",Concepts(focus)),("concepts",Concepts(terms)),("listeners",audience),
-            ("focus_terms",focus.Select(w=>Query([w])).Distinct().ToArray()),("compound",compound),
+            ("focus_terms",focus.Select(w=>Query([w])).Distinct().ToArray()),("compound",compound),("follow_up",FollowUp),
             ("names",names),("requests",seeksRequest),("event",eventQuery),("phrase",AskedEventPhrase(inquiry)),
             ("item",related.Length==0 ? "" : RequestedLoanItem(inquiry)),("loan_arg",StoredLoanObject));
     }

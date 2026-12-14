@@ -94,6 +94,8 @@ def check_recall(world, say, resident, twin):
     source = talk(lantern, "Beneath the south bridge.")
     talk(lantern, "Let me think.")
     talk("I lost my coral brooch. Have you seen it?", "Under the bench.")
+    talk("I chopped firewood. We picked apples. I lost my velvet cloak. *sighs* Have you spotted it?", "Beside the fountain.")
+    talk("The windmill burned down. How are you?", "I am well.")
     talk("Did you see any trout?", "Down by the weir.")
     talk(ribbon, "It was Elin. I was mistaken. Bess took it.")
     talk(locket, "It was Oscar. I take that back.")
@@ -115,6 +117,9 @@ def check_recall(world, say, resident, twin):
     assert "Withdrew" in withdrawn["reply"][0]["correction"]["note"] and "Bess" not in str(withdrawn)
     assert not any(row.get("reply") for row in talk(goblet))
     assert "bench" in str(talk("Where is my coral brooch?"))
+    assert "fountain" in str(talk("Where is my velvet cloak?"))
+    windmill, = talk("What happened to the windmill?")
+    assert "reply" not in windmill
     both = talk("Who took the violet ribbon and where did you stash the brass key?")
     assert len(both) == 2 and "Bess took it" in str(both) and "haystack" in str(both)
     mixed = talk("Did you see any trout, and who took the violet ribbon?")

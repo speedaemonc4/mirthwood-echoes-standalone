@@ -232,9 +232,21 @@ internal static partial class DialogueRecaps
             if(target==null || target.Possible!=null) detail = "Unclear target. " + detail;
             notes.Add(part with {Correction=true,Note=detail,Target=target});
         }
+        // Keep the subject of a short follow-up, including any intervening gestures
+        // needed to prove adjacency. Corrections still take precedence.
+        var linked = new HashSet<int>();
+        if(row.Mode=="private" && row.Position==1){
+            foreach(var q in parts.Where(p=>p.Question && p.Terms.Length<=1 && Regex.IsMatch(p.Note,FollowUp))){
+                int prev=q.Index-1;
+                while(prev>=0 && parts[prev].Gesture) prev--;
+                if(prev>=0 && !parts[prev].Question && q.Index-prev<=3)
+                    for(int i=prev;i<=q.Index;i++) linked.Add(i);
+            }
+        }
         // A short withdrawal and its antecedent enter or leave the four-part budget together.
         var groups = notes.GroupBy(p=>p.Target is {Possible:null,Sentence:>=0} k && k.Source==row.Id && k.Position==row.Position ? k.Sentence : p.Index)
-            .OrderByDescending(g=>g.Any(p=>p.Correction)).ThenByDescending(g=>g.Max(p=>p.Terms.Length));
+            .OrderByDescending(g=>g.Any(p=>p.Correction)).ThenByDescending(g=>g.Any(p=>linked.Contains(p.Index)))
+            .ThenByDescending(g=>g.Max(p=>p.Terms.Length));
         var selected = new List<Part>(4);
         foreach(var group in groups){
             var members = group.GroupBy(p=>p.Correction).Select(g=>g.Last()).ToArray();
