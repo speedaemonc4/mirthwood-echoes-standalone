@@ -5,7 +5,50 @@
   </picture>
 </p>
 
-<p align="center"><b>Remembered conversations for Mirthwood.</b><br>Mirthwood: Echoes</p>
+# Mirthwood: Echoes · Standalone for Windows
+
+Talk to Mirthwood residents in your own words. They can remember earlier exchanges, react to events they witnessed, and take turns in group conversations. Read their conversations and commitments in the character journal.
+
+The Windows x64 package includes the game plugin, BepInEx, a local server, PostgreSQL, the .NET runtimes, and Pocket TTS with 32 cast voices and a narrator. The companion starts these components automatically. Speech runs on your PC. Your selected text provider receives dialogue and memory requests.
+
+## Playing the test build
+
+This repository contains source code. The playable ZIP is built separately. **Download ZIP** under GitHub’s **Code** menu gives you the source tree.
+
+1. Install Mirthwood through Steam. Close the game and any other Echoes session.
+2. Extract the full standalone package and open `Mirthwood.Echoes.Play.exe`.
+3. Paste your Ploofy API key in **LLM Provider / Models** and click **Save changes**. The default model is `swift`. You can also select another provider.
+4. Click **Start Game** and leave the companion open. Choose **Talk** with a resident in the game.
+
+You can use this edition without Dwemer Distro or WSL. It reads your existing saves and starts a separate journal. Your Dwemer history and keys stay in that installation. Minimizing or closing the companion stops the local services.
+
+[Player guide and troubleshooting](docs/Standalone.md) · [Original Dwemer edition](https://github.com/Dwemer-Dynamics/mirthwood-echoes)
+
+## Building from source
+
+Use Windows x64, PowerShell 7, Git, Python 3.11 or later, Node.js, the .NET 10 SDK and an installed Steam copy of Mirthwood. The first build downloads pinned database and voice dependencies. Use a clean checkout. The example uses the original [0.9.0 server ZIP](https://github.com/Dwemer-Dynamics/mirthwood-echoes/releases/tag/v0.9.0) as the verified loader source. Set the two local paths before running it.
+
+```powershell
+$game = 'C:\SteamLibrary\steamapps\common\Mirthwood'
+$loader = 'D:\Downloads\Mirthwood-Echoes-Server-0.9.0.zip'
+python scripts/validate-change.py run --base e3ac57e59df1b833c361193b087efa0e1438e590 --game-dir $game --loader-zip $loader
+```
+
+Use the passing receipt from that exact commit and choose an unused output directory. The example above compares with the last shared revision before standalone support.
+
+```powershell
+$receipt = Read-Host 'Full path to the passing receipt.json'
+pwsh -File scripts/Build-Standalone.ps1 -Receipt $receipt -Destination D:\Builds\EchoesStandalone -SpeechCache D:\Builds\EchoesSpeechCache
+```
+
+For compatibility with an existing Dwemer 0.9.0 installation, first fetch the original release tag locally with `git fetch --no-tags https://github.com/Dwemer-Dynamics/mirthwood-echoes.git refs/tags/v0.9.0:refs/tags/v0.9.0`. Add `-PublishedPackage $loader` to the packaging command. This option reuses the original game DLL after checking that the game source is unchanged. A separately compiled DLL can otherwise trigger an installation conflict.
+
+The [packager](scripts/Build-Standalone.ps1) checks the full server package and verifies every file in the resulting ZIP. For testing, run `python -B tests/standalone/smoke.py <extracted-package-folder> <temporary-parent-folder>` using existing directories. The smoke test uses synthetic saves, a test database, and a local model fixture. It intercepts the request to start Steam.
+
+<details>
+<summary><b>Reference for the original Dwemer Distro edition</b></summary>
+
+The links and installation procedures in this section apply to the original distribution. Use the instructions above for standalone.
 
 <p align="center">
   <a href="https://github.com/Dwemer-Dynamics/mirthwood-echoes/releases/latest"><img src="https://img.shields.io/github/v/release/Dwemer-Dynamics/mirthwood-echoes?style=for-the-badge&label=Latest%20ECHOES&color=d98f40" alt="Latest ECHOES release"></a>
@@ -231,6 +274,8 @@ The Slot 0 save thumbnail shows the cream **Ride** prompt beside a wooded settle
 The social desire slider uses the Options page’s parchment and woodland green, with the current percentage beside the track. It supports the arrow keys and fits the narrow layout used for the character journal. The control appears in the Web UI. Residents still signal the end of a conversation through their in-game dialogue bubble.
 
 A departing resident in Brightoak uses the same brown speech bubble as a resident who stays. Their spoken goodbye appears in regular type, followed by the game’s italic closing cue. The bubble reserves space for **Enter to leave** above it at the edge of the screen.
+
+</details>
 
 </details>
 
