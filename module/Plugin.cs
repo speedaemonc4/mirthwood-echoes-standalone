@@ -94,6 +94,8 @@ namespace Mirthwood.Echoes
             }
             hooks.CreateClassProcessor(typeof(DraftPause)).Patch();
             hooks.CreateClassProcessor(typeof(WaitingResident)).Patch();
+            try { ResidentExchange.Install(hooks); }
+            catch(Exception error) { Logger.LogWarning("Resident conversation setup failed: " + error.GetBaseException().Message); }
             hooks.CreateClassProcessor(typeof(TalkOption)).Patch();
             hooks.CreateClassProcessor(typeof(QuickChatPages)).Patch();
             hooks.CreateClassProcessor(typeof(NativeSocialTurn)).Patch();
@@ -129,6 +131,8 @@ namespace Mirthwood.Echoes
         {
             reactionVoices?.Collect();
             QuestPanel.Tick();
+            ResidentSession.Tick();
+            dialogue?.RefreshJoin();
             dialogue?.GroupKeys(groupKey.Value);
             if(dialogue?.GroupActive!=true)dialogue?.TickPassingLine();
             if(InteractionHooks.Compatible&&(isolated==null||isolated.TalkAddress!=null)&&Time.unscaledTime>=nextWorldObservation){
@@ -158,7 +162,7 @@ namespace Mirthwood.Echoes
         {
             static void Postfix(ChatController __instance,ref bool __result)
             {
-                if(!__result && (instance?.dialogue?.WaitingFor(__instance)==true||GroupGathering.Holds(__instance)))__result=true;
+                if(!__result && (instance?.dialogue?.WaitingFor(__instance)==true||GroupGathering.Holds(__instance)||ResidentSession.Holds(__instance)))__result=true;
             }
         }
 
@@ -170,6 +174,7 @@ namespace Mirthwood.Echoes
                 var chat=___SelectedNPC as NPCChatController;
                 var npc=chat?.Character as NPCController;
                 if(!ReplacesTalk||npc==null||__result==null)return;
+                if(instance.dialogue.OfferJoin(__instance,chat,__result))return;
                 int index=__result.FindIndex(o=>o.Name=="Talk"||o.Name=="Greet"||o.Name=="Jeer");
                 if(index<0)return; // Authored Speak and disabled or unavailable residents retain their native options.
                 __result.RemoveAll(o=>o.Name=="Talk");
@@ -217,7 +222,7 @@ namespace Mirthwood.Echoes
         }
         internal static readonly System.Reflection.FieldInfo Selected=AccessTools.Field(typeof(PlayerChat),"SelectedNPC");
         [HarmonyPatch(typeof(SaveMaster),nameof(SaveMaster.SyncLoad))]
-        static class LoadHook {static void Prefix(){NativeSpeech.Reset();NativeCues.Load();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();instance?.dialogue?.Close();if(instance!=null)instance.nextBeat=0;}}
+        static class LoadHook {static void Prefix(){ResidentSession.Reset();NativeSpeech.Reset();NativeCues.Load();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();instance?.dialogue?.Close();if(instance!=null)instance.nextBeat=0;}}
 
         private void LateUpdate()
         {
@@ -225,7 +230,7 @@ namespace Mirthwood.Echoes
             NativeSpeech.Tick();
             ConversationSpeech.Tick();
         }
-        private void OnSceneChanged(Scene oldScene, Scene newScene) { NativeSpeech.Reset();NativeCues.Clear();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();dialogue?.Close(); }
+        private void OnSceneChanged(Scene oldScene, Scene newScene) { ResidentSession.Reset();NativeSpeech.Reset();NativeCues.Clear();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();dialogue?.Close(); }
         private void OnHeartbeat(string body)
         {
             if (probing != null || string.IsNullOrEmpty(body)) return;
@@ -385,8 +390,8 @@ namespace Mirthwood.Echoes
                 AccessTools.Method(typeof(PlayerChat),"OpenQuickChat").Invoke(chat,null);
         }
         private void OnEnable(){if(instance==this&&ReplacesTalk)RefreshSelectedOptions(true);}
-        private void OnDisable(){NativeSpeech.Reset();dialogue?.Close();QuestPanel.Close();if(!enabled&&instance==this)RefreshSelectedOptions(false);}
-        private void OnDestroy() { SceneManager.activeSceneChanged -= OnSceneChanged; QuestPanel.Close(); dialogue?.Close(); reactionVoices?.Dispose(); hooks.UnpatchSelf(); instance = null; }
+        private void OnDisable(){ResidentSession.Reset();NativeSpeech.Reset();dialogue?.Close();QuestPanel.Close();if(!enabled&&instance==this)RefreshSelectedOptions(false);}
+        private void OnDestroy() { ResidentSession.Reset(); SceneManager.activeSceneChanged -= OnSceneChanged; QuestPanel.Close(); dialogue?.Close(); reactionVoices?.Dispose(); hooks.UnpatchSelf(); instance = null; }
 
         [HarmonyPatch(typeof(NPCChatController), "ReceiveResponse")]
         private static class SocialHook
