@@ -35,9 +35,9 @@ namespace Mirthwood.Echoes
 
             internal void Cancel()
             {
-                if(Retired || !PendingBoard) return;
+                if(Retired) return;
                 Retired = true;
-                if(Label && Label.text == Source) PendingBoard.gameObject.SetActive(false);
+                if(PendingBoard && Label && Label.text == Source) PendingBoard.gameObject.SetActive(false);
             }
 
             internal bool Current() => !Retired && Label && Label.isActiveAndEnabled &&
@@ -190,7 +190,12 @@ namespace Mirthwood.Echoes
             {
                 var display = active[i];
                 if(display.Frame == Time.frameCount) continue;
-                if(!ReferenceEquals(display.PendingBoard,null)) continue;
+                if(!ReferenceEquals(display.PendingBoard,null))
+                {
+                    // A destroyed Unity group retains its managed reference but cannot finish its fade.
+                    if(!display.PendingBoard) display.Retired = true;
+                    continue;
+                }
                 if(!display.Current()) { display.Retired = true; continue; }
                 if(!display.Visible())
                 {
