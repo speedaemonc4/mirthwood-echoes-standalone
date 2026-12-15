@@ -211,15 +211,16 @@ namespace Mirthwood.Echoes
             }
         }
 
-        // Both entrances lead into a single-file strip behind the counter.
-        // Briar staff enter from the east, Crossroads staff from the west.
+        // These entrances lead into a single-file strip behind the counter.
+        // Briar and Greyshore staff enter from the east, Crossroads staff from the west.
         // Put the keeper deeper inside so the cleaner can leave without
         // pushing the keeper off the register. Only borrow the post geometry.
         static Shift MobileSlot(Shift job)
         {
             const string briar = "Brightoak-Storefront Inn Variant-13639";
             const string crossroads = "Lonely Plains-Storefront Inn Variant (2)-fb9fc";
-            if ((job.RegisterId != briar && job.RegisterId != crossroads) ||
+            const string greyshore = "Stormreach Coast-Storefront Inn Variant (2)-8d055";
+            if ((job.RegisterId != briar && job.RegisterId != crossroads && job.RegisterId != greyshore) ||
                 !Shops.TryGetValue(job.RegisterId, out var pair) || pair.Length != 2) return job;
             if (pair[0] != job && pair[1] != job) return job;
             var other = pair[0] == job ? pair[1] : pair[0];
