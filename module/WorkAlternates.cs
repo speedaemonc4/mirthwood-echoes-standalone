@@ -98,7 +98,7 @@ namespace Mirthwood.Echoes
             // Anne - Greyshore general store
             [("ed8bee15-08c7-4895-b3c3-501a341034c9", 840)] = new[] { new Vector3(946.573f, 4.022f, 135.823f), new Vector3(945.8f, 4.022f, 136.83f), new Vector3(947.249f, 4.022f, 136.418f) },
             // Joan - Greyshore inn
-            [("5b78bc75-6ae4-47ef-be10-56bc9277dd40", 720)] = new[] { new Vector3(943.753f, 4.142f, 146.707f), new Vector3(942.207f, 4.142f, 146.707f), new Vector3(943.673f, 4.142f, 146.1f) },
+            [("5b78bc75-6ae4-47ef-be10-56bc9277dd40", 720)] = new[] { new Vector3(943.753f, 4.142f, 146.707f), new Vector3(942.67f, 4.142f, 146.18f), new Vector3(943.673f, 4.142f, 146.1f) },
             // Hamlin - Greyshore town watch
             [("69a8c67e-a7e5-43de-bef2-4f3dbc1adfda", 840)] = new[] { new Vector3(908.192f, 4.101f, 129.82f), new Vector3(906.467f, 4.091f, 131.333f), new Vector3(908.093f, 4.022f, 131.333f) },
             // Hamlin - Greyshore evening watch
@@ -112,9 +112,9 @@ namespace Mirthwood.Echoes
             // Sybilla - Greyshore farm stores
             [("3000574f-d422-4c4f-82d1-16d37ba174aa", 540)] = new[] { new Vector3(970.5f, 4.033f, 137.5f), new Vector3(969.5f, 4.028f, 137.5f), new Vector3(971.5f, 4.042f, 136.5f) },
             // Ivar - Ashmire Inn
-            [("b15af348-94bd-4ae7-be07-c2c231263bbf", 720)] = new[] { new Vector3(213.273f, 1.902f, -228.693f), new Vector3(211.727f, 1.902f, -228.693f), new Vector3(214.235f, 1.902f, -229.128f) },
+            [("b15af348-94bd-4ae7-be07-c2c231263bbf", 720)] = new[] { new Vector3(213.273f, 1.902f, -228.693f), new Vector3(213.0f, 1.902f, -229.08f), new Vector3(214.235f, 1.902f, -229.128f) },
             // Petra - Ashmire Inn
-            [("e84a4f59-1626-40c8-95c6-7336be1d6a34", 720)] = new[] { new Vector3(213.75f, 1.902f, -228.95f), new Vector3(210.74f, 1.902f, -228.95f) },
+            [("e84a4f59-1626-40c8-95c6-7336be1d6a34", 720)] = new[] { new Vector3(211.54f, 1.902f, -229.20f), new Vector3(210.74f, 1.902f, -228.95f) },
             // Petra - Ashmire herb patch
             [("e84a4f59-1626-40c8-95c6-7336be1d6a34", 480)] = new[] { new Vector3(247.019f, -0.689f, -203.063f), new Vector3(249.161f, -0.175f, -201.457f), new Vector3(246.1f, -0.382f, -199.582f) },
             // Peppin - Ashmire ore field
