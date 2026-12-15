@@ -53,7 +53,7 @@ public sealed partial class Conversation
             !audience.Any(x=>x?.ToString()==a) || audience.Select(x=>x?.ToString()).Distinct().Count()!=audience.Count)
             throw new UserError("The speaker must be in the group.");
         var roster=await db.One("""
-            SELECT coalesce(jsonb_agg(jsonb_build_object('key',a.key,'name',a.name,'native',a.native_id,'uniqueNative',
+            SELECT coalesce(jsonb_agg(jsonb_build_object('key',a.key,'name',a.name,'native',a.native_id,'owner',a.owner,'uniqueNative',
                 (SELECT count(*)=1 FROM actors b WHERE b.campaign=a.campaign AND b.native_id=a.native_id AND b.present)) ORDER BY a.name),'[]')::text
             FROM actors a WHERE a.campaign=@c AND a.present AND a.key IN (SELECT jsonb_array_elements_text(@keys::jsonb))
             """,("c",c),("keys",audience.ToJsonString()));
@@ -78,6 +78,12 @@ public sealed partial class Conversation
             if(recall[field]!=null)memory[field]=recall[field]!.DeepClone();
         var profile=await journal.DialogueProfile(c,a,day,actor.AsObject(),true,head);
         var player=await db.One("SELECT jsonb_build_object('name',player_name,'native',player)::text FROM campaigns WHERE id=@c",("c",c));
+        JsonArray? overheard=null;
+        if(input["overheard"]!=null){
+            if(input["overheard"] is not JsonArray {Count:<=8} lines || audience.Count!=2)
+                throw new UserError("Invalid pre-join conversation.");
+            overheard=PairHistory(lines,roster.AsArray(),true);
+        }
         var bonds=new JsonArray();
         foreach(var person in roster.AsArray().OfType<JsonObject>().Append(player!.AsObject())){
             if(person["uniqueNative"]?.GetValue<bool>()!=false&&person.S("key")!=a&&actor["links"] is JsonArray links){
@@ -85,14 +91,18 @@ public sealed partial class Conversation
                 if(bond!=null)bonds.Add(new JsonObject{["person"]=person.S("name"),["friendship"]=bond["friendshipStatus"]?.DeepClone(),
                     ["romance"]=bond["romanceStatus"]?.DeepClone()});
             }
+            person.Remove("owner");
             person.Remove("native");
         }
         var prompt=new JsonObject{["you"]=profile,["yourKey"]=a,["residents"]=roster.DeepClone(),["heardInOrder"]=heard.DeepClone(),
             ["yourMemory"]=memory,["yourRelationships"]=bonds,["nativeCue"]=Fields.Clip(input.S("cue"),220),["playerName"]=player.S("name")};
+        if(overheard is {Count:>0})prompt["overheard"]=overheard;
         if(dispatch.Awareness!=null)prompt["worldAwareness"]=dispatch.Awareness;
         const string instructions="""
             You are one resident in a small Mirthwood conversation with the player and other residents.
             Speak only as the resident identified by yourKey. Read heardInOrder with its real speakers and addressees.
+            When present, overheard is the residents' exchange before the player joined. Continue that thread naturally.
+            Never assign it to the player, grade it again or extract promises from it. Only heardInOrder supplies current turns.
             If the player asks you to pass their observation to someone here, address that person and name the player in a short sentence. Keep the player's words for what they observed.
             Answer the last speaker or unanswered question in character, including another villager. Address them by a natural detail.
             A nativeCue is a suggestion when a topic has room to move. Develop a subject or bridge to another without repeating.
