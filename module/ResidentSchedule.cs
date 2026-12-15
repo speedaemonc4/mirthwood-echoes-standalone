@@ -40,7 +40,9 @@ namespace Mirthwood.Echoes
 
         internal static void Install(Harmony hooks)
         {
-            if (Npc.Assembly.ManifestModule.ModuleVersionId != new Guid("aa3dd028-9e0e-4e48-bb04-aae42a4099c4")) return;
+            var build = Npc.Assembly.ManifestModule.ModuleVersionId;
+            if (build != new Guid("aa3dd028-9e0e-4e48-bb04-aae42a4099c4") &&
+                build != new Guid("f92e337a-63f8-46f5-a77a-758899745270")) return;
             hooks.CreateClassProcessor(typeof(Routine)).Patch();
             hooks.CreateClassProcessor(typeof(RouteOwner)).Patch();
             hooks.CreateClassProcessor(typeof(Meal)).Patch();

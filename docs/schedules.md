@@ -1,6 +1,6 @@
 # Mirthwood: Echoes daily work and shop hours
 
-Steam 1.2.8 single-player only. The schedule has its own assembly check. Other interaction hooks keep their existing compatibility rules. The [roster](../module/WorkRoster.cs) gives 60 existing residents 72 daily blocks. Job assignments and opening times are design choices based on nearby workplaces, native occupations and settlement groups. They establish neither ownership nor recorded attendance. No new actors, succession records or save keys are created.
+Steam 1.2.8 and 1.2.9 single-player only. The schedule has its own assembly check. Other interaction hooks keep their existing compatibility rules. The [roster](../module/WorkRoster.cs) gives 60 existing residents 72 daily blocks. Job assignments and opening times are design choices based on nearby workplaces, native occupations and settlement groups. They establish neither ownership nor recorded attendance. No new actors, succession records or save keys are created.
 
 ## At the shop
 
@@ -18,7 +18,7 @@ Outside duty, native meals, rest, conversation and random relaxation supply vari
 
 ## Counter references and limitations
 
-Steam 1.2.8 shop scenes provide the stand, table, anvil and wall positions. Look behind the bars at Crossroads, Greyshore, Ashmire and both Brightoak inns. Check the Brightoak market from the customer approach and the seed stall with the neighboring farm loaded. Check the smithy after Hammer Time and Morwen’s table after Barren Rock Bandits. The standing spots use the staff side inferred from those objects, nearby authored work points and the positions of Clifford and Clayton. Paired workers have separate spots. Mobile clerks temporarily shorten their stopping distance while approaching. An obstructed post can leave a counter closed.
+Steam 1.2.8 shop scenes provide the stand, table, anvil and wall positions. The register census, counter bounds and trade window hierarchy matched on 1.2.9. Check the opening hours below the station name at the top of the native trade window, including after a language change. Look behind the bars at Crossroads, Greyshore, Ashmire and both Brightoak inns. Check the Brightoak market from the customer approach and the seed stall with the neighboring farm loaded. Check the smithy after Hammer Time and Morwen’s table after Barren Rock Bandits. The standing spots use the staff side inferred from those objects, nearby authored work points and the positions of Clifford and Clayton. Paired workers have separate spots. Mobile clerks temporarily shorten their stopping distance while approaching. An obstructed post can leave a counter closed.
 
 Floor and obstacle checks cannot prove visibility from the gameplay camera, especially beneath awnings. The native left/right cue cannot show a turn directly along the depth axis. Confirm the staff and customer lanes at the Greyshore stall, animal market, seed stall, Morwen’s table and Thieves’ End.
 
