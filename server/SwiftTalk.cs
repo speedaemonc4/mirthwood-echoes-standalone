@@ -17,7 +17,9 @@ public sealed partial class Conversation
         text=text.Trim();
         if(text.Length is <2 or >160 || text[^1] is not ('.' or '!') ||
             text[..^1].IndexOfAny(['.','!','?','*','<','>','{','}','[',']','"',':'])>=0 ||
-            text.Any(char.IsControl) || !text.Any(char.IsLetter) || TalkEndings.IsParting(text) ||
+            // TalkEndings keeps "Good day." in continuing answers too.
+            text.Any(char.IsControl) || !text.Any(char.IsLetter) ||
+            (TalkEndings.IsParting(text) && !text.Equals("Good day.",StringComparison.OrdinalIgnoreCase)) ||
             CharacterLine(text,name)!=text)return null;
         return text;
     }
@@ -56,10 +58,14 @@ public sealed partial class Conversation
             var envelope=SwiftEnvelope(wire.ToString(),false);
             if(envelope.Length==0)return null;
             var reader=new Utf8JsonReader(Encoding.UTF8.GetBytes(envelope),false,default);
-            if(reader.Read() && reader.TokenType==JsonTokenType.StartObject &&
-                reader.Read() && reader.TokenType==JsonTokenType.PropertyName && reader.ValueTextEquals("say") &&
-                reader.Read() && reader.TokenType==JsonTokenType.String)
-                return SharedSentence(reader.GetString()!,name);
+            // Field order may vary. An alternative or nested card is never a common line.
+            while(reader.Read()){
+                if(reader.CurrentDepth!=1 || reader.TokenType!=JsonTokenType.PropertyName ||
+                    !reader.ValueTextEquals("say"))continue;
+                if(reader.Read() && reader.TokenType==JsonTokenType.String)
+                    return SharedSentence(reader.GetString()!,name);
+                break;
+            }
         }catch(JsonException){ /* The complete envelope is validated by PrepareTalk. */ }
         return null;
     }

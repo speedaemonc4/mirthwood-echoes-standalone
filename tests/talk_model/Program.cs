@@ -15,6 +15,9 @@ if(args is ["--swift-offline"]){
     string Lead(string json)=>(string)open.Invoke(null,new object[]{new StringBuilder(json),"Edvin"});
     foreach(string bad in new[]{"{\"say\":\"Hi.","{\"cool\":\"No.\"}","{\"say\":\"Go?\"}","{\"say\":\"*I wave.*\"}","{\"say\":\"Goodbye.\"}"})
         Check(Lead(bad)==null);
+    Check(Lead("{\"topic\":\"Small Talk\",\"say\":\"Good day.\"")=="Good day.");
+    Check(Lead("{\"cool\":{\"say\":\"No.\"}}")==null);
+    Check(Lead("{\"say\":\"Farewell.\"}")==null);
     var decode=type.GetMethod("SwiftPacket",BindingFlags.NonPublic|BindingFlags.Static);
     JsonObject Decode(string json)=>(JsonObject)decode.Invoke(null,new object[]{json});
     foreach(string wrapped in new[]{"Here is the reply:\n{\"say\":\"Hello!\",}","\"say\":\"Hello!\"","\uFEFF~~~json\n{\"say\":\"Hello!\"}\n~~~"})
