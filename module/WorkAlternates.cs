@@ -40,7 +40,7 @@ namespace Mirthwood.Echoes
             // Edvin - Brightoak market accounts
             [("baf90f64-8586-401c-8ff8-e68ed4b70607", 540)] = new[] { new Vector3(-182.17f, 0.022f, -129.435f), new Vector3(-180.903f, 0.022f, -128.708f), new Vector3(-180.959f, 0.022f, -130.606f) },
             // Gage - Training grounds
-            [("e6b051f9-b450-4082-afa9-68caa0fbad48", 480)] = new[] { new Vector3(-229.241f, 0.022f, -68.722f), new Vector3(-227.832f, 0.022f, -70.131f), new Vector3(-227.019f, 0.022f, -68.722f) },
+            [("e6b051f9-b450-4082-afa9-68caa0fbad48", 480)] = new[] { new Vector3(-227.832f, 0.022f, -70.131f), new Vector3(-229f, 0.022f, -67f), new Vector3(-227f, 0.022f, -67f) },
             // Conrad - Jousting arena
             [("2b63bd9b-142d-4237-bb1c-f1f40c698fbe", 780)] = new[] { new Vector3(-86.131f, 0.022f, -151.642f), new Vector3(-85.318f, 0.022f, -153.051f), new Vector3(-83.909f, 0.022f, -152.238f) },
             // Renoldus - Brightoak farm
@@ -62,7 +62,7 @@ namespace Mirthwood.Echoes
             // Oscar - Brightoak ore field
             [("4c19b840-0e17-48fe-a909-31e4ea967dd0", 420)] = new[] { new Vector3(-183.529f, 0.022f, -68.043f), new Vector3(-182.702f, 0.022f, -65.889f), new Vector3(-181.889f, 0.022f, -67.298f) },
             // Dobbin - Brightoak west woodlot
-            [("8c8edd36-cf3d-4538-9f7e-b6ddf1816729", 420)] = new[] { new Vector3(-236.124f, 0.022f, -163.076f), new Vector3(-238.535f, 0.022f, -163.735f), new Vector3(-237.2f, 0.022f, -162.069f) },
+            [("8c8edd36-cf3d-4538-9f7e-b6ddf1816729", 420)] = new[] { new Vector3(-235.52f, 0.022f, -163.18f), new Vector3(-235.52f, 0.022f, -161.18f), new Vector3(-234.52f, 0.022f, -162.18f) },
             // Dobbin - Brightoak north woodlot
             [("8c8edd36-cf3d-4538-9f7e-b6ddf1816729", 720)] = new[] { new Vector3(-170.341f, 0.022f, -89.042f), new Vector3(-168.932f, 0.022f, -88.229f), new Vector3(-169.528f, 0.022f, -90.451f) },
             // Emerson - West watch post
@@ -76,7 +76,7 @@ namespace Mirthwood.Echoes
             // Edgar - Brightoak afternoon watch
             [("cc970a0c-bfe9-4df0-8985-40de8344353a", 840)] = new[] { new Vector3(-150.781f, 0.022f, -79.472f), new Vector3(-149.968f, 0.022f, -80.881f), new Vector3(-148.559f, 0.022f, -79.472f) },
             // Edgar - Brightoak evening watch
-            [("cc970a0c-bfe9-4df0-8985-40de8344353a", 1140)] = new[] { new Vector3(-229.53f, 0.033f, -71.828f), new Vector3(-227.768f, 0.054f, -72.3f), new Vector3(-229.78f, 0.022f, -74.385f) },
+            [("cc970a0c-bfe9-4df0-8985-40de8344353a", 1140)] = new[] { new Vector3(-229.53f, 0.033f, -71.828f), new Vector3(-227.768f, 0.054f, -72.3f), new Vector3(-228.83f, 0.036f, -75.74f) },
             // Boggo - Crossroads Inn
             [("8933a0cf-74d6-4553-943a-90347241b4d8", 840)] = new[] { new Vector3(514.757f, 3.102f, -133.313f), new Vector3(514.28f, 3.102f, -133.52f) },
             // Helen - Crossroads bakery
@@ -108,7 +108,7 @@ namespace Mirthwood.Echoes
             // Pascal - Greyshore woodland
             [("6d057304-03da-4ace-bcdc-7240264f6a86", 420)] = new[] { new Vector3(839.42f, 4.099f, 70.91f), new Vector3(838.28f, 4.241f, 69.91f), new Vector3(840.56f, 4.326f, 69.91f) },
             // Sybilla - Greyshore farm stores
-            [("3000574f-d422-4c4f-82d1-16d37ba174aa", 540)] = new[] { new Vector3(998.062f, -1.071f, 122.519f), new Vector3(1000.005f, -1.098f, 122.68f), new Vector3(996.605f, -1.021f, 122.8f) },
+            [("3000574f-d422-4c4f-82d1-16d37ba174aa", 540)] = new[] { new Vector3(972.5f, 4.029f, 139.5f), new Vector3(971.5f, 4.027f, 138.5f), new Vector3(973.5f, 4.033f, 140.5f) },
             // Ivar - Ashmire Inn
             [("b15af348-94bd-4ae7-be07-c2c231263bbf", 720)] = new[] { new Vector3(213.273f, 1.902f, -228.693f), new Vector3(211.727f, 1.902f, -228.693f), new Vector3(214.235f, 1.902f, -229.128f) },
             // Petra - Ashmire herb patch
@@ -146,7 +146,7 @@ namespace Mirthwood.Echoes
             // Richard - Hunter's Hut
             [("eb8008ec-11fd-4f4d-9ae2-0cfa59e747f2", 840)] = new[] { new Vector3(17.3f, 0.022f, 77.088f), new Vector3(18.996f, 0.04f, 77.425f), new Vector3(16.1f, 0.022f, 78.0f) },
             // Baldwin - Foothills ore field
-            [("812c2706-a95c-4ba9-a2fa-8690cdd4603e", 420)] = new[] { new Vector3(-55.92f, 0.142f, 234.366f), new Vector3(-56.838f, 0.142f, 232.259f), new Vector3(-54.64f, 0.142f, 233.37f) },
+            [("812c2706-a95c-4ba9-a2fa-8690cdd4603e", 420)] = new[] { new Vector3(-76.5f, 0.023f, 235.5f), new Vector3(-77.5f, 0.024f, 237.5f), new Vector3(-75.5f, 0.173f, 234.5f) },
             // Hermy - Hermit's Hut woodlot
             [("5d11bf7a-5231-4ae6-9d81-a520840bf476", 480)] = new[] { new Vector3(-448.876f, 0.027f, 172.125f), new Vector3(-447.44f, 0.043f, 171.638f), new Vector3(-446.769f, 0.062f, 172.998f) },
             // Isolda - Thieves' End store
@@ -172,7 +172,15 @@ namespace Mirthwood.Echoes
         internal static Vector3[] For(WorkRoster.Shift shift) =>
             Posts.TryGetValue((shift.ResidentId, shift.Start), out var posts) ? posts : Array.Empty<Vector3>();
 
-        internal static Vector3 Origin(WorkRoster.Shift shift) =>
-            new Vector3(shift.X, Ground.TryGetValue((shift.ResidentId, shift.Start), out var y) ? y : shift.Y, shift.Z);
+        internal static Vector3 Origin(WorkRoster.Shift shift)
+        {
+            // The first fallback anchors the rest at the farmhouse sacks instead
+            // of ship storage, or at the iron deposit outside the miner's house.
+            if ((shift.ResidentId == "3000574f-d422-4c4f-82d1-16d37ba174aa" && shift.Start == 540) ||
+                (shift.ResidentId == "812c2706-a95c-4ba9-a2fa-8690cdd4603e" && shift.Start == 420))
+                return For(shift)[0];
+
+            return new Vector3(shift.X, Ground.TryGetValue((shift.ResidentId, shift.Start), out var y) ? y : shift.Y, shift.Z);
+        }
     }
 }
