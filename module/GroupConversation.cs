@@ -312,7 +312,13 @@ namespace Mirthwood.Echoes
                     (int?)answer["positiveDesireCostPercent"]??100,run);
                 if(native!=null)groupRuns[guest.Actor]=native.PositiveRun;
                 else if(addressee!=null&&(string)answer["receivedTopic"]!="None"){
-                    GroupRetry("Could not verify the reaction.");yield break;
+                    // The native card may already have changed the relationship.
+                    // Keep the accepted line and receipt, but never offer to replay it.
+                    pendingGroupTurn=null;busy=false;waitingDots=0;nextGroupReply=0;
+                    groupParting=true;phase=Phase.Reading;phaseFrame=Time.frameCount;
+                    npcBubble.SetVisible(false);
+                    playerBubble.Note("Reaction unconfirmed. Enter to leave.");
+                    yield break;
                 }
             }
             bool playerParting=groupLastSpeaker=="player"&&(string)answer["previous"]==groupLastId&&(bool?)answer["playerParting"]==true;
