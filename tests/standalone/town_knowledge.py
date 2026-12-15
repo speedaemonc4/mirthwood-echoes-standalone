@@ -14,19 +14,19 @@ def shop(key, name, *shifts):
 towns = {
     "Bentley": ("2bd29d3b-f548-4823-8b24-300b063a3a3e", "Brightoak", "Medville", [
         shop("Brightoak-Storefront General Variant-be514", "General store", ("Bentley", 9, 14), ("Farrah", 12, 17)),
-        shop("Brightoak-Storefront Inn Variant-13639", "Bog & Briar", ("Clifford", 12, 18), ("Meriel", 17, 22)),
-        shop("Brightoak-Storefront Inn Variant (1)-d1dc2", "Hazy Hag", ("Lena", 12, 18), ("Nicolas", 17, 22)),
+        shop("Brightoak-Storefront Inn Variant-13639", "Bog & Briar", ("Clifford", 12, 22), ("Meriel", 12, 22)),
+        shop("Brightoak-Storefront Inn Variant (1)-d1dc2", "Hazy Hag", ("Lena", 12, 22), ("Nicolas", 12, 22)),
         shop("Brightoak-Storefront Animals Variant-5003e", "Animal market", ("Holden", 9, 17), ("Aldebrand", 9, 17)),
         shop("Brightoak-Storefront Seeds Variant-3f3ab", "Seed market", ("Averil", 9, 17)),
         shop("Brightoak-Storefront Base Blacksmith-67355", "Brightoak smithy", ("Clayton", 9, 17))]),
     "Helen": ("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Crossroads", "Barren Rock", [
-        shop("Lonely Plains-Storefront Inn Variant (2)-fb9fc", "Crossroads Inn", ("Helen", 12, 15), ("Boggo", 14, 22)),
+        shop("Lonely Plains-Storefront Inn Variant (2)-fb9fc", "Crossroads Inn", ("Boggo", 12, 22), ("Helen", 12, 22)),
         shop("Lonely Plains-Storefront Base Blacksmith-fa74c", "Crossroads smithy", ("Anastasia", 9, 17))]),
     "Joan": ("5b78bc75-6ae4-47ef-be10-56bc9277dd40", "Greyshore", "envoys", [
         shop("Stormreach Coast-Storefront General Variant (1)-d0f64", "Greyshore general store", ("Annora", 9, 15), ("Anne", 14, 17)),
-        shop("Stormreach Coast-Storefront Inn Variant (2)-8d055", "Greyshore inn", ("Joan", 12, 22))]),
+        shop("Stormreach Coast-Storefront Inn Variant (2)-8d055", "Greyshore inn", ("Joan", 12, 22), ("Pascal", 12, 22))]),
     "Ivar": ("b15af348-94bd-4ae7-be07-c2c231263bbf", "Ashmire", "marsh", [
-        shop("Ashmire-Storefront Inn Variant (2)-e3108", "Ashmire Inn", ("Ivar", 12, 22))]),
+        shop("Ashmire-Storefront Inn Variant (2)-e3108", "Ashmire Inn", ("Ivar", 12, 22), ("Petra", 12, 22))]),
     "Morwen": ("0e2c84a3-ebda-441b-b852-f3a032b88938", "Morwen Plains", "elixirs", [
         shop("Lonely Plains-Storefront Base-92574", "Morwen's shop", ("Morwen", 9, 17))]),
     "Isolda": ("3257765f-a2b5-492f-a38c-6d691c065qwe", "Thieves' End", "Trea", [
