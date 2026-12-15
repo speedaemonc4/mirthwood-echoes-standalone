@@ -19,7 +19,7 @@ namespace Mirthwood.Echoes
             if (!agent || !agent.isActiveAndEnabled || !agent.isOnNavMesh || agent.isOnOffMeshLink ||
                 !Clear(shift, worker, candidate, counter)) return false;
 
-            bool primary = (candidate - Authored(shift)).sqrMagnitude < .000001f;
+            bool primary = (candidate - Authored(ResidentSchedule.CounterSlot(worker, shift))).sqrMagnitude < .000001f;
             float radius = primary ? (shift.Serves ? .32f : .75f) : .16f;
             if (!NavMesh.SamplePosition(candidate, out var hit, radius, agent.areaMask) ||
                 (hit.position - candidate).sqrMagnitude > radius * radius ||
@@ -42,6 +42,8 @@ namespace Mirthwood.Echoes
             if (shift == null || !shift.HasTarget || !worker || !worker.gameObject.activeInHierarchy ||
                 worker.CharacterInfo?.id != shift.ResidentId) return false;
 
+            // Verify the actual worker above before resolving the assigned side and sibling spacing.
+            if (shift.Serves) shift = ResidentSchedule.CounterSlot(worker, shift);
             var origin = Authored(shift);
             if (!shift.Serves) return AtWorkplace(shift, worker, origin, post);
             if (!SpeakerPerception.SameWorkFloor(origin, post)) return false;

@@ -211,6 +211,31 @@ namespace Mirthwood.Echoes
             }
         }
 
+        // Both entrances lead into a single-file strip behind the counter.
+        // Briar staff enter from the east, Crossroads staff from the west.
+        // Put the keeper deeper inside so the cleaner can leave without
+        // pushing the keeper off the register. Only borrow the post geometry.
+        static Shift MobileSlot(Shift job)
+        {
+            const string briar = "Brightoak-Storefront Inn Variant-13639";
+            const string crossroads = "Lonely Plains-Storefront Inn Variant (2)-fb9fc";
+            if ((job.RegisterId != briar && job.RegisterId != crossroads) ||
+                !Shops.TryGetValue(job.RegisterId, out var pair) || pair.Length != 2) return job;
+            if (pair[0] != job && pair[1] != job) return job;
+            var other = pair[0] == job ? pair[1] : pair[0];
+            if (WorkRoster.IsCleaner(job) == WorkRoster.IsCleaner(other) ||
+                job.Start != other.Start || job.End != other.End) return job;
+            if (job.RegisterId == briar && WorkRoster.IsCleaner(job)) {
+                // Native stationary Clifford must keep his own east post.
+                var keeper = Unique(other, UnityEngine.Object.FindObjectsOfType<NPCController>());
+                if (!keeper || !keeper.enabled) return job;
+            }
+            return other;
+        }
+
+        internal static Shift CounterSlot(NPCController worker, Shift shift) =>
+            shift.Serves && worker.enabled && Duties.TryGetValue(worker, out var duty) ? duty.SlotFor(shift) : shift;
+
         sealed class Duty
         {
             readonly NPCController npc;
@@ -232,7 +257,8 @@ namespace Mirthwood.Echoes
             readonly NPCChatController chat;
             internal string Id;
             internal BehaviorTree Tree;
-            Shift current;
+            Shift current, counterSlot;
+            internal Shift SlotFor(Shift job) => current == job && counterSlot != null ? counterSlot : job;
             string session;
             internal Shift Assignment => !Cleaning && arrived && session == NativeCues.Session && agent &&
                 day == Today && site && site.isActiveAndEnabled && agent.isActiveAndEnabled &&
@@ -450,6 +476,7 @@ namespace Mirthwood.Echoes
                     day = today;
                     random = new System.Random(Id.GetHashCode() ^ day);
                     current = job;
+                    counterSlot = null;
                     keeper = null;
                     restOnReturn = false;
                     nextVisit = nextSiteCheck = 0;
@@ -462,6 +489,7 @@ namespace Mirthwood.Echoes
                 // Wait for the actual counter, including its native quest activation.
                 if (job.Serves) {
                     if (!SiteReady(job)) {
+                        counterSlot = null;
                         Release();
                         ForgetPost();
                         // Allow one lookup retry during scene activation. A genuinely
@@ -469,6 +497,7 @@ namespace Mirthwood.Echoes
                         if (Time.time < waitForSiteUntil && CanRedirect) return TaskStatus.Continue;
                         return TaskStatus.Failure;
                     }
+                    if (counterSlot == null) counterSlot = MobileSlot(job);
                     waitForSiteUntil = 0;
                 }
                 if (!Safe(npc)) { arrived = false; return TaskStatus.Continue; }
@@ -530,7 +559,8 @@ namespace Mirthwood.Echoes
                     }
                 } else if (!AtPost(job, feet, counter)) {
                     arrived = false;
-                    var candidate = candidateIndex == 0 ? Point(job) : AlternatePositions.For(job)[candidateIndex - 1];
+                    var slot = SlotFor(job);
+                    var candidate = candidateIndex == 0 ? Point(slot) : AlternatePositions.For(slot)[candidateIndex - 1];
                     if (!FestivalPost.TryRoute(job, npc, agent, candidate, counter, out var target, out var path)) {
                         RejectCandidate(job);
                         return TaskStatus.Continue;
@@ -609,7 +639,7 @@ namespace Mirthwood.Echoes
                 // backoff after a complete sweep, including a failed SetPath.
                 arrived = false;
                 Post = null;
-                if (candidateIndex < AlternatePositions.For(job).Length) {
+                if (candidateIndex < AlternatePositions.For(SlotFor(job)).Length) {
                     candidateIndex++;
                     next = Time.time + .25f;
                 } else {
@@ -815,7 +845,7 @@ namespace Mirthwood.Echoes
             if ((post - counter).sqrMagnitude > 4.84f || !SpeakerPerception.SameWorkFloor(feet, post) ||
                 !SpeakerPerception.SameWorkFloor(post, counter)) return false;
 
-            return worker.enabled && (post - Point(shift)).sqrMagnitude > .000001f
+            return worker.enabled && (post - Point(CounterSlot(worker, shift))).sqrMagnitude > .000001f
                 ? FestivalPost.Clear(shift, worker, feet, counter)
                 : ClearPost(worker, feet, counter);
         }

@@ -267,9 +267,8 @@ namespace Mirthwood.Echoes
             turn = null;
             var next = delivered.Deliver(topic);
             if(!delivered.Delivered && topic != "None") { Close(); return; }
-            // A gesture can finish its stock fade silently. A delivered final line
-            // remains eligible for normal playback after this session ends.
-            if(topic == "None") reveal.Retired = true;
+            // None can include unclassified speech. Capture strips actions from
+            // the visible words even when this turn has no score or return card.
             reveal.PendingBoard = null;
             reveal = null;
             if(next == null) { Close(); return; }
