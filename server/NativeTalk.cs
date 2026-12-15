@@ -43,6 +43,8 @@ public sealed partial class Conversation
             """,("id",id),("c",c),("a",a),("day",day),("w",words),("binding",binding?.ToJsonString()));
         if(won==0)return PublicTalk(await TalkState(id,c,a,words,binding)??throw new UserError("This exchange belongs to a different conversation.",409));
         var timer=Stopwatch.StartNew();
+        long contextMs=-1,deltaMs=-1;
+        string? sent=null;
         try{
             var head=CueHistory.OptionalId(binding?["head"]);
             var cues=ReadReturnCues(n["returnCues"]);
@@ -67,10 +69,10 @@ public sealed partial class Conversation
             if(freshCues!=null)context+="\n"+Steering+"\nReturn cards: "+freshCues.ToJsonString();
             if(cue?.S("kind")=="card")context+="\nThe resident was about to act on currentInteraction.observedAction. Work it into their words if it still fits what the player said.";
             var wire=new StringBuilder();
-            long contextMs=elapsed.ElapsedMilliseconds,deltaMs=-1;
+            contextMs=elapsed.ElapsedMilliseconds;
+            using var completion=new CancellationTokenSource();
             var opening=new OpeningAudio(speech,n,"neutral");
             bool swift=false;
-            string? sent=null;
             string SwiftPrompt(){
                 swift=true;
                 return Grounding+"\n"+Intent+"\n"+Promises+context+"\n"+SwiftFormat;
@@ -82,11 +84,16 @@ public sealed partial class Conversation
                 if(!swift)opening.Observe(wire,part,CancellationToken.None);
                 else if(sent==null && sendOpening!=null && part.Contains('"') &&
                         ReadOpening(wire,actor.S("name")) is {} line){
-                    sent=line;
                     speech.Prepare(n.S("speechVoice"),line,CancellationToken.None);
+                    // Save a complete, unscored recovery reply before revealing any text.
+                    int storedOpening=await db.Run("UPDATE turns SET talk=@packet::jsonb,first_ms=@ms WHERE id=@id AND state='pending'",
+                        ("packet",OpeningReceipt(line).ToJsonString()),("ms",(int)timer.ElapsedMilliseconds),("id",id));
+                    if(storedOpening!=1)throw new UserError("This exchange is no longer pending.",409);
+                    sent=line;
+                    completion.CancelAfter(TimeSpan.FromSeconds(8));
                     await sendOpening(line);
                 }
-            },CancellationToken.None,dispatch:dispatch,swiftPrompt:SwiftPrompt);
+            },completion.Token,dispatch:dispatch,swiftPrompt:SwiftPrompt);
             if(db.HarnessRun is {} run && Environment.GetEnvironmentVariable("MIRTHWOOD_ECHOES_CAPTURE_RECALL")=="1"){
                 var trace = new {run,turn=id,day,provider=opt.Provider,model,recaps=facts["conversationRecaps"] ?? new JsonArray()};
                 Console.WriteLine("Echoes Talk recall " + JsonSerializer.Serialize(trace));
@@ -139,6 +146,10 @@ public sealed partial class Conversation
             var saved=new {topic,flow,choices,endingChoices,continuations,returnCues=cues,playerImpression=impression,observedScene,learned=CharacterKnowledge.Hints(packet["learned"]),commitments=packet["commitments"],recentSpeech=prior.Select(line=>new {turn=line.S("turn")}),provider=opt.Provider,model,opt.PositiveDesireCostPercent};
             await db.Run("UPDATE turns SET state='ready',talk=@packet::jsonb,first_ms=@ms WHERE id=@id AND state='pending'",
                 ("packet",JsonSerializer.Serialize(saved,Database.Json)),("ms",(int)timer.ElapsedMilliseconds),("id",id));
+            DialogueTimes.Prepared(contextMs,deltaMs,elapsed.ElapsedMilliseconds);
+        }catch(Exception) when(sent!=null){
+            // The owner can reconnect and finish exactly the words already offered.
+            await db.Run("UPDATE turns SET state='ready' WHERE id=@id AND state='pending' AND talk->>'openingOnly'='true'",("id",id));
             DialogueTimes.Prepared(contextMs,deltaMs,elapsed.ElapsedMilliseconds);
         }catch(Exception e){
             // A new, explicitly submitted turn is required after a terminal model failure.

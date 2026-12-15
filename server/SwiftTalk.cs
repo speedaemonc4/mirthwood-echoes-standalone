@@ -70,6 +70,13 @@ public sealed partial class Conversation
         return null;
     }
 
+    // Once announced, the opening belongs to this turn. Without a complete
+    // decision it is unscored, with no invented cards, commitments or memories.
+    static JsonObject OpeningReceipt(string line) => new(){
+        ["openingOnly"]=true,["provider"]="ploofy",["model"]="swift",["topic"]="None",
+        ["choices"]=new JsonObject{["neutral"]=line,["warm"]=line,["cool"]=line}
+    };
+
     static string JoinOpening(string lead,string tail)
     {
         tail=tail.Trim();

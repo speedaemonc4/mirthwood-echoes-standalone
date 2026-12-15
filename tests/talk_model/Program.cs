@@ -18,6 +18,11 @@ if(args is ["--swift-offline"]){
     Check(Lead("{\"topic\":\"Small Talk\",\"say\":\"Good day.\"")=="Good day.");
     Check(Lead("{\"cool\":{\"say\":\"No.\"}}")==null);
     Check(Lead("{\"say\":\"Farewell.\"}")==null);
+    var receipt=(JsonObject)type.GetMethod("OpeningReceipt",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{"Greetings."});
+    Check((bool)receipt["openingOnly"] && (string)receipt["topic"]=="None" && receipt["commitments"]==null);
+    var ready=new JsonObject{["state"]="ready",["packet"]=receipt};
+    var recovered=(JsonNode)type.GetMethod("PublicTalk",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{ready});
+    Check(recovered["choices"].AsObject().Count==3 && recovered["choices"].AsObject().All(p=>(string)p.Value=="Greetings."));
     var decode=type.GetMethod("SwiftPacket",BindingFlags.NonPublic|BindingFlags.Static);
     JsonObject Decode(string json)=>(JsonObject)decode.Invoke(null,new object[]{json});
     foreach(string wrapped in new[]{"Here is the reply:\n{\"say\":\"Hello!\",}","\"say\":\"Hello!\"","\uFEFF~~~json\n{\"say\":\"Hello!\"}\n~~~"})
