@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection.Emit;
 using HarmonyLib;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -40,12 +41,17 @@ namespace Mirthwood.Echoes
                 SpeakerPerception.SameWorkFloor(here, there) && GroupGathering.ClearSight(here, there);
         }
 
-        NPCController JoinPartner(PlayerChat player, NPCChatController chat)
+        // Before selection only the native nearby list and distance ranking decide
+        // which candidate wins. The actual menu and handover still require selection.
+        static NPCController JoinPartner(PlayerChat player, NPCChatController chat) =>
+            player && ReferenceEquals(Plugin.Selected.GetValue(player), chat) ? EligiblePartner(player, chat) : null;
+
+        static NPCController EligiblePartner(PlayerChat player, NPCChatController chat)
         {
-            if (!chat || !player || !PlayerCharacterController.Instance || Visible || GroupActive || !Plugin.ReplacesTalk ||
+            if (!chat || !player || !PlayerCharacterController.Instance || !Plugin.CanObserveApproach ||
                 typeof(NPCController).Assembly.ManifestModule.ModuleVersionId != JoinBuild ||
                 !(chat.Character is NPCController npc) || !ResidentSession.CanJoin(npc) ||
-                player.Character != PlayerCharacterController.Instance || !ReferenceEquals(Plugin.Selected.GetValue(player), chat) ||
+                player.Character != PlayerCharacterController.Instance ||
                 GameState.GetCurrentState(1) != GameState.State.Gameplay || GameState.IsPaused ||
                 !GameState.AllowInput || StoryCardOpen || QuestPanel.Active || PlayerCharacterController.Instance.DataContainer.data.InCombat ||
                 !WithinReach(npc)) return null;
@@ -72,9 +78,52 @@ namespace Mirthwood.Echoes
             return true;
         }
 
+        // Steam 1.2.9 skips chatting candidates and delays their menu by 1.5s.
+        // Change just those two reads. Movement, dialogue and all other callers
+        // must continue to see both residents as occupied.
+        [HarmonyPatch]
+        static class JoinTarget
+        {
+            static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(typeof(PlayerChat), "SelectClosestNPC");
+                yield return AccessTools.Method(typeof(PlayerChat), "SelectNPC");
+            }
+
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var getter = AccessTools.PropertyGetter(typeof(ChatController), nameof(ChatController.IsChatting));
+                var codes = instructions.ToList();
+                if (codes.Count(c => c.Calls(getter)) != 1) return codes;
+                int index = codes.FindIndex(c => c.Calls(getter));
+                // The candidate is on the stack. Keep any incoming labels on the first instruction.
+                codes[index].opcode = OpCodes.Ldarg_0;
+                codes[index].operand = null;
+                codes.Insert(index + 1, CodeInstruction.Call(typeof(JoinTarget), nameof(Occupied)));
+                return codes;
+            }
+
+            static bool Occupied(ChatController candidate, PlayerChat player) =>
+                candidate.IsChatting && (!(candidate is NPCChatController chat) ||
+                    !ResidentSession.Holds(chat) || !EligiblePartner(player, chat));
+        }
+
+        bool targetingInstalled;
+
         // A native menu can remain open across the first or last delivered line.
         internal void RefreshJoin()
         {
+            // First update after the plugin has installed the session hooks.
+            // Use its Harmony owner so plugin teardown removes both patches.
+            if (!targetingInstalled) {
+                targetingInstalled = true;
+                if (typeof(NPCController).Assembly.ManifestModule.ModuleVersionId == JoinBuild) {
+                    try { new Harmony(Plugin.Id).CreateClassProcessor(typeof(JoinTarget)).Patch(); }
+                    catch (Exception error) {
+                        Debug.LogWarning("Echoes could not enable walk-up Join. " + error.GetBaseException().Message);
+                    }
+                }
+            }
             if (Visible || GroupActive || !Plugin.ReplacesTalk) return;
             var actor = PlayerCharacterController.Instance;
             var player = actor ? actor.GetComponent<PlayerChat>() : null;
