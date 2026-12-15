@@ -108,7 +108,7 @@ namespace Mirthwood.Echoes
             // Pascal - Greyshore woodland
             [("6d057304-03da-4ace-bcdc-7240264f6a86", 420)] = new[] { new Vector3(839.42f, 4.099f, 70.91f), new Vector3(838.28f, 4.241f, 69.91f), new Vector3(840.56f, 4.326f, 69.91f) },
             // Sybilla - Greyshore farm stores
-            [("3000574f-d422-4c4f-82d1-16d37ba174aa", 540)] = new[] { new Vector3(972.5f, 4.029f, 139.5f), new Vector3(971.5f, 4.027f, 138.5f), new Vector3(973.5f, 4.033f, 140.5f) },
+            [("3000574f-d422-4c4f-82d1-16d37ba174aa", 540)] = new[] { new Vector3(970.5f, 4.033f, 137.5f), new Vector3(969.5f, 4.028f, 137.5f), new Vector3(971.5f, 4.042f, 136.5f) },
             // Ivar - Ashmire Inn
             [("b15af348-94bd-4ae7-be07-c2c231263bbf", 720)] = new[] { new Vector3(213.273f, 1.902f, -228.693f), new Vector3(211.727f, 1.902f, -228.693f), new Vector3(214.235f, 1.902f, -229.128f) },
             // Petra - Ashmire herb patch
