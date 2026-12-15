@@ -62,8 +62,12 @@ namespace Mirthwood.Echoes
             offeredJoin = chat;
             options.RemoveAll(o => o.Name == "Talk");
             options.Insert(0, new IContextMenu.Option("Join conversation", index => {
-                if (index == 1 && !resolvingJoin && partner && JoinPartner(player, chat) == partner)
-                    host.StartCoroutine(PrepareJoin(player, chat, partner));
+                if (index != 1 || resolvingJoin) return;
+                if (!partner || JoinPartner(player, chat) != partner) {
+                    JoinFailed(NativeCues.Session);
+                    return;
+                }
+                host.StartCoroutine(PrepareJoin(player, chat, partner));
             }));
             return true;
         }
@@ -87,31 +91,43 @@ namespace Mirthwood.Echoes
             Arrived = true, InPlace = true, PreviousFacing = npc.DataContainer.data.FacingDirection
         };
 
+        void JoinFailed(string session)
+        {
+            if (session != NativeCues.Session || !Plugin.CanObserveApproach || QuestPanel.Active || StoryCardOpen ||
+                GameState.GetCurrentState(1) != GameState.State.Gameplay || GameState.IsPaused ||
+                !PlayerCharacterController.Instance || PlayerCharacterController.Instance.DataContainer.data.InCombat) return;
+            host.StartCoroutine(GroupNotice("Could not join. Try again when Join conversation appears."));
+        }
+
         IEnumerator PrepareJoin(PlayerChat player, NPCChatController chat, NPCController partner)
         {
-
             var session = NativeCues.Session;
             var selected = (NPCController)chat.Character;
             var pair = new[] { InPlace(selected), InPlace(partner) };
             string campaignKey = null;
+            float deadline = Time.realtimeSinceStartup + 11f;
+            bool Expired() => Time.realtimeSinceStartup >= deadline || !partner || !selected ||
+                session != NativeCues.Session || Input.GetKeyDown(KeyCode.Escape) ||
+                JoinPartner(player, chat) != partner || !pair.All(g => g.SameResident);
+
             resolvingJoin = true;
             try {
+                // Hold only the selected session. Failed preparation returns it to the residents.
+                using var reservation = ResidentSession.ReserveJoin(selected);
+                if (reservation == null) yield break;
                 foreach (var guest in pair) {
                     var identity = new { world = Plugin.World(), owner = guest.Owner, nativeId = guest.NativeId };
                     using (var request = Post(Address + "module/resolve", identity)) {
                         request.timeout = 5;
                         var operation = request.SendWebRequest();
                         while (!operation.isDone) {
-                            if (!partner || !selected || session != NativeCues.Session || Input.GetKeyDown(KeyCode.Escape) ||
-                                !player || !ReferenceEquals(Plugin.Selected.GetValue(player), chat) ||
-                                ResidentSession.Partner(selected) != partner) {
+                            if (Expired()) {
                                 request.Abort();
                                 yield break;
                             }
                             yield return null;
                         }
-                        if (!partner || !selected || session != NativeCues.Session || JoinPartner(player, chat) != partner ||
-                            !pair.All(g => g.SameResident) || request.responseCode != 200) yield break;
+                        if (Expired() || request.responseCode != 200) yield break;
                         JObject hit;
                         try { hit = JObject.Parse(request.downloadHandler.text); }
                         catch (Newtonsoft.Json.JsonException) { yield break; }
@@ -123,7 +139,10 @@ namespace Mirthwood.Echoes
                     }
                 }
                 if (pair[0].Actor != pair[1].Actor) OpenJoin(player, pair, campaignKey);
-            } finally { resolvingJoin = false; }
+            } finally {
+                resolvingJoin = false;
+                if (!GroupActive && !Input.GetKeyDown(KeyCode.Escape)) JoinFailed(session);
+            }
         }
 
         void OpenJoin(PlayerChat player, GroupGathering.Guest[] pair, string campaignKey)

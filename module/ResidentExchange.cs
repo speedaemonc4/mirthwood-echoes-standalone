@@ -29,6 +29,8 @@ namespace Mirthwood.Echoes
         readonly long serial;
         bool spent;
         Card response;
+        string[] spokenCards;
+        internal string[] SpokenCards => spokenCards ?? (spokenCards = SharedCards(sender, receiver));
         internal NPCController Speaker { get; }
         internal NPCController Listener { get; }
         internal string Topic { get; }
@@ -92,7 +94,7 @@ namespace Mirthwood.Echoes
                     !from.IsChatting && !ResidentSession.Holds(to) && card != null) {
                     var turn = new ResidentExchange(from, to, card, generation + 1);
                     if (turn.Valid && NPCChatController.IsWithin(from, to, 3f) &&
-                        MatchingCard(to, card.name)?.category == card.category &&
+                        turn.AcceptsPrompt(card) &&
                         from.GetDialogueData() == null && to.GetDialogueData() == null &&
                         ResidentSession.TryStart(turn)) {
                         generation = turn.serial;
@@ -113,7 +115,10 @@ namespace Mirthwood.Echoes
                     !PlayerCharacterController.Instance || !Camera.main) return false;
                 var origin = PlayerCharacterController.Instance.transform.position;
                 return Eligible(sender, Speaker, speakerId, origin) && Eligible(receiver, Listener, listenerId, origin) &&
-                    Plugin.Owner(Speaker) != Plugin.Owner(Listener) && NPCChatController.CanKeepChatting(sender, receiver);
+                    Plugin.Owner(Speaker) != Plugin.Owner(Listener) && NPCChatController.CanKeepChatting(sender, receiver) &&
+                    GroupGathering.ClearSight(origin, Speaker.transform.position) &&
+                    GroupGathering.ClearSight(origin, Listener.transform.position) &&
+                    GroupGathering.ClearSight(Speaker.transform.position, Listener.transform.position);
             }
         }
 
@@ -130,6 +135,21 @@ namespace Mirthwood.Echoes
             var point = Camera.main.WorldToViewportPoint(npc.transform.position);
             return point.z > 0 && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
         }
+
+        // Advertise the same exact names that can be graded, in native speaker order.
+        // A duplicated name on either side has no unambiguous performed action.
+        static string[] SharedCards(NPCChatController from, NPCChatController to)
+        {
+            var names = new List<string>();
+            foreach (var card in from.dnaData.chatActions) {
+                if (card != null && MatchingCard(from, card.name) != null &&
+                    MatchingCard(to, card.name)?.category == card.category) names.Add(card.name);
+            }
+            return names.ToArray();
+        }
+
+        bool AcceptsPrompt(Card prompt) => Array.IndexOf(SpokenCards, prompt.name) >= 0 &&
+            MatchingCard(sender, prompt.name)?.category == prompt.category;
 
         static Card MatchingCard(NPCChatController chat, string name)
         {
@@ -150,6 +170,9 @@ namespace Mirthwood.Echoes
             try {
                 if (serial != generation || !Valid || !ResidentSession.Holds(sender) || !ResidentSession.Holds(receiver) ||
                     sender.GetDialogueData() != null || receiver.GetDialogueData() != null) return null;
+                // The performed card may differ from the prompt. Require both the
+                // advertised snapshot and a fresh, unambiguous match at delivery.
+                if (Array.IndexOf(SpokenCards, spokenTopic) < 0) return null;
                 var card = MatchingCard(receiver, spokenTopic);
                 if (card == null || MatchingCard(sender, spokenTopic)?.category != card.category) return null;
                 var listener = Listener.CharacterInfo;
@@ -163,7 +186,9 @@ namespace Mirthwood.Echoes
                 Reaction = score > 0 ? "warm" : score < 0 ? "cool" : "neutral";
                 LastScore.SetValue(receiver, score);
                 Decide(card);
-                return response == null ? null : new ResidentExchange(receiver, sender, response, serial);
+                if (response == null) return null;
+                var next = new ResidentExchange(receiver, sender, response, serial);
+                return next.AcceptsPrompt(response) ? next : null;
             } catch (Exception error) {
                 Debug.LogWarning("Echoes ended a resident exchange. " + error.GetBaseException().Message);
                 return null;
