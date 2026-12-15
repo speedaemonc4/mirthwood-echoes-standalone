@@ -80,7 +80,10 @@ internal sealed class LocalSpeech : IDisposable
                 ct.ThrowIfCancellationRequested();
                 if(recording.Handle==IntPtr.Zero || recording.SampleRate!=SampleRate || recording.NumSamples is <=0 or >7_999_978)
                     throw new UserError("Pocket TTS could not generate this line.",503);
-                if(frames==0 || recording.NumSamples<limit*1920)return PcmWave(recording.Samples);
+                if(frames==0 || recording.NumSamples<limit*1920){
+                    var samples=recording.Samples;
+                    return PcmWave(frames==0?samples:TrimPadding(samples));
+                }
             }finally{recording.Dispose();}
         }
         throw new UserError("Pocket TTS exceeded the duration for a short line.",503);
@@ -94,7 +97,17 @@ internal sealed class LocalSpeech : IDisposable
         return Math.Max(30,12+8*words+line.Length);
     }
 
-    static byte[] PcmWave(float[] samples)
+    // The next speaker must wait for the entire clip. Preserve a quiet release
+    // after the last sound and do not shorten pauses within the utterance.
+    internal static ReadOnlySpan<float> TrimPadding(ReadOnlySpan<float> samples)
+    {
+        int last=samples.Length;
+        while(last>0 && Math.Abs(samples[last-1])<0.005f)last--;
+        int end=last+SampleRate*60/1000;
+        return last>=SampleRate/8 && end<samples.Length-SampleRate/25?samples[..end]:samples;
+    }
+
+    static byte[] PcmWave(ReadOnlySpan<float> samples)
     {
         int bytes = samples.Length * sizeof(short);
         var wave = new byte[44 + bytes];

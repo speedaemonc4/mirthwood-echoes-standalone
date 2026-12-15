@@ -15,6 +15,13 @@ if(args is ["--swift-offline"]){
     string Lead(string json)=>(string)open.Invoke(null,new object[]{new StringBuilder(json),"Edvin"});
     foreach(string bad in new[]{"{\"say\":\"Hi.","{\"cool\":\"No.\"}","{\"say\":\"Go?\"}","{\"say\":\"*I wave.*\"}","{\"say\":\"Goodbye.\"}"})
         Check(Lead(bad)==null);
+    var decode=type.GetMethod("SwiftPacket",BindingFlags.NonPublic|BindingFlags.Static);
+    JsonObject Decode(string json)=>(JsonObject)decode.Invoke(null,new object[]{json});
+    foreach(string wrapped in new[]{"Here is the reply:\n{\"say\":\"Hello!\",}","\"say\":\"Hello!\"","\uFEFF~~~json\n{\"say\":\"Hello!\"}\n~~~"})
+        Check(Lead(wrapped)=="Hello!"&&(string)Decode(wrapped)["say"]=="Hello!");
+    foreach(string broken in new[]{"{\"say\":\"partial","{\"say\":\"Hello!\"} {\"say\":\"No.\"}","[ {\"say\":\"Hello!\"} ]","Service unavailable."}){
+        try{Decode(broken);Check(false);}catch(TargetInvocationException e)when(e.InnerException is UserError){}
+    }
     var body=new JsonObject{["say"]="Hello!",["cool"]="What is it?",["farewell"]="Be well."};
     Check(Lead(body.ToJsonString())=="Hello!");
     type.GetMethod("ExpandSwift",BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null,new object[]{body,"Hello!","Edvin"});

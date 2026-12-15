@@ -91,7 +91,7 @@ public sealed partial class Conversation
                 var trace = new {run,turn=id,day,provider=opt.Provider,model,recaps=facts["conversationRecaps"] ?? new JsonArray()};
                 Console.WriteLine("Echoes Talk recall " + JsonSerializer.Serialize(trace));
             }
-            var packet=JsonNode.Parse(DialogueOutput.JsonEnvelope(wire.ToString())) as JsonObject??throw new UserError("The model returned an unreadable Talk reply.",502);
+            var packet=swift?SwiftPacket(wire.ToString()):JsonNode.Parse(DialogueOutput.JsonEnvelope(wire.ToString())) as JsonObject??throw new UserError("The model returned an unreadable Talk reply.",502);
             string shared=swift?ExpandSwift(packet,sent,actor.S("name")):"";
             string flow=packet.S("flow").Trim().ToLowerInvariant();
             if(flow is not ("follow" or "invite" or "open" or "leave"))flow="";

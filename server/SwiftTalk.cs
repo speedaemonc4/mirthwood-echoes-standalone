@@ -22,11 +22,40 @@ public sealed partial class Conversation
         return text;
     }
 
+    // A model can wrap the object in prose or fences, or return just the
+    // comma-separated properties. Accept only one object. Do not speak wrappers.
+    static string SwiftEnvelope(string text,bool complete)
+    {
+        text=text.Trim().TrimStart('\uFEFF').TrimStart();
+        int start=text.IndexOf('{');
+        if(text.StartsWith("\"say\"",StringComparison.Ordinal)){
+            text="{"+text+(complete?"}":"");
+            start=0;
+        }
+        if(start<0 || start>256 || text.AsSpan(0,start).IndexOfAny('[','}',']')>=0)return "";
+        int end=complete?text.LastIndexOf('}')+1:text.Length;
+        return end>start?text[start..end]:"";
+    }
+
+    static JsonObject SwiftPacket(string text)
+    {
+        var envelope=SwiftEnvelope(text,true);
+        if(envelope.Length>0){
+            try{
+                if(JsonNode.Parse(envelope,documentOptions:new JsonDocumentOptions{AllowTrailingCommas=true}) is JsonObject packet)
+                    return packet;
+            }catch(JsonException){ /* Do not guess incomplete words or score a broken packet. */ }
+        }
+        throw new UserError("Swift did not finish a readable Talk reply.",502);
+    }
+
     static string? ReadOpening(StringBuilder wire,string name)
     {
         if(wire.Length>1024)return null;
         try{
-            var reader=new Utf8JsonReader(Encoding.UTF8.GetBytes(wire.ToString()),false,default);
+            var envelope=SwiftEnvelope(wire.ToString(),false);
+            if(envelope.Length==0)return null;
+            var reader=new Utf8JsonReader(Encoding.UTF8.GetBytes(envelope),false,default);
             if(reader.Read() && reader.TokenType==JsonTokenType.StartObject &&
                 reader.Read() && reader.TokenType==JsonTokenType.PropertyName && reader.ValueTextEquals("say") &&
                 reader.Read() && reader.TokenType==JsonTokenType.String)
