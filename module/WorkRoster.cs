@@ -31,6 +31,14 @@ namespace Mirthwood.Echoes
             }
         }
 
+        const string Taproom = "Taproom server";
+
+        internal static bool IsTavern(Shift shift) =>
+            shift.Serves && shift.RegisterId.Contains("Storefront Inn Variant");
+
+        // Taproom staff cover the register whenever the other attendant is absent.
+        internal static bool IsCleaner(Shift shift) => IsTavern(shift) && shift.Role == Taproom;
+
         internal const string SeedMarket = "Brightoak-Storefront Seeds Variant-3f3ab";
 
         // The native absolute day starts at zero and continues across seasons and years.
@@ -82,17 +90,17 @@ namespace Mirthwood.Echoes
             new Shift("1e4458b5-3626-4487-8030-f7ce3bf95cc2", "Farrah", "Relief merchant", "General store",
                 12, 17, -166.00f, 0.022f, -127.40f, "Brightoak-Storefront General Variant-be514"),
             new Shift("41e8f724-3eca-486a-9910-a108e4b51bcb", "Clifford", "Bartender", "Bog & Briar",
-                12, 18, -172.034f, 0.009f, -102.324f, "Brightoak-Storefront Inn Variant-13639"),
+                12, 22, -172.034f, 0.009f, -102.324f, "Brightoak-Storefront Inn Variant-13639"),
             new Shift("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", "Meriel", "Herbalist", "Brightoak herb patch",
-                8, 12, -151.72f, -0.06f, -133.12f),
-            new Shift("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", "Meriel", "Cordial server", "Bog & Briar",
-                17, 22, -173.61f, -0.06f, -102.05f, "Brightoak-Storefront Inn Variant-13639"),
+                8, 10, -151.72f, -0.06f, -133.12f),
+            new Shift("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", "Meriel", Taproom, "Bog & Briar",
+                12, 22, -173.61f, -0.06f, -102.05f, "Brightoak-Storefront Inn Variant-13639"),
             new Shift("16ffcde3-d58f-47c8-b29d-465748938b27", "Allura", "Bard", "Bog & Briar common room",
                 18, 21, -166.75f, 0.08f, -102.59f),
             new Shift("f7ed17bb-acd4-45ba-a050-96eb2950972a", "Lena", "Host", "Hazy Hag",
-                12, 18, -141.3f, 0.03f, -141.84f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
-            new Shift("3c4867ad-37cf-405f-9fa9-12d8043e20b6", "Nicolas", "Taproom server", "Hazy Hag",
-                17, 22, -140.05f, 0.03f, -141.84f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
+                12, 22, -141.3f, 0.03f, -141.84f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
+            new Shift("3c4867ad-37cf-405f-9fa9-12d8043e20b6", "Nicolas", Taproom, "Hazy Hag",
+                12, 22, -140.05f, 0.03f, -141.84f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
             new Shift("09dc4ede-0e51-42d2-9db8-9b61c697d3b5", "Holden", "Rancher", "Brightoak pasture",
                 6, 8, -133.88f, -0.06f, -159.9f),
             new Shift("09dc4ede-0e51-42d2-9db8-9b61c697d3b5", "Holden", "Livestock trader", "Animal market",
@@ -146,11 +154,11 @@ namespace Mirthwood.Echoes
 
             Settlement("Crossroads",
             new Shift("8933a0cf-74d6-4553-943a-90347241b4d8", "Boggo", "Bartender", "Crossroads Inn",
-                14, 22, 515.53f, 3f, -133.52f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
+                12, 22, 515.53f, 3f, -133.52f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
             new Shift("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Helen", "Baker", "Crossroads bakery",
                 7, 11, 505.34f, 2.99f, -136.13f),
-            new Shift("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Helen", "Lunch server", "Crossroads Inn",
-                12, 15, 516.74f, 3f, -133.52f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
+            new Shift("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Helen", Taproom, "Crossroads Inn",
+                12, 22, 516.74f, 3f, -133.52f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
             new Shift("c86259bd-b51b-4592-b030-2ecf9e7ca040", "Anastasia", "Blacksmith", "Crossroads smithy",
                 9, 17, 533.74f, 3.01f, -136.75f, "Lonely Plains-Storefront Base Blacksmith-fa74c"),
             new Shift("6aa91e5d-d331-4d29-b829-0117be28281b", "Fiora", "Grower", "Crossroads fields",
@@ -169,6 +177,8 @@ namespace Mirthwood.Echoes
                 14, 17, 945.8f, 4.1f, 136.03f, "Stormreach Coast-Storefront General Variant (1)-d0f64"),
             new Shift("5b78bc75-6ae4-47ef-be10-56bc9277dd40", "Joan", "Bartender", "Greyshore inn",
                 12, 22, 942.98f, 4.04f, 146.5f, "Stormreach Coast-Storefront Inn Variant (2)-8d055"),
+            new Shift("6d057304-03da-4ace-bcdc-7240264f6a86", "Pascal", Taproom, "Greyshore inn",
+                12, 22, 941.67f, 4.142f, 146.43f, "Stormreach Coast-Storefront Inn Variant (2)-8d055"),
             new Shift("69a8c67e-a7e5-43de-bef2-4f3dbc1adfda", "Hamlin", "Guard", "Greyshore town watch",
                 14, 19, 907.28f, 4.1f, 130.52f),
             new Shift("69a8c67e-a7e5-43de-bef2-4f3dbc1adfda", "Hamlin", "Guard", "Greyshore evening watch",
@@ -176,7 +186,7 @@ namespace Mirthwood.Echoes
             new Shift("f40a8998-d07a-4bdc-914c-efcd1e52865f", "Leif", "Hunter", "Greyshore hunting ground",
                 6, 12, 875.82f, 4.1f, 81.96f),
             new Shift("6d057304-03da-4ace-bcdc-7240264f6a86", "Pascal", "Woodcutter", "Greyshore woodland",
-                7, 15, 839.42f, 4.1f, 69.76f),
+                7, 9, 839.42f, 4.1f, 69.76f),
             new Shift("3000574f-d422-4c4f-82d1-16d37ba174aa", "Sybilla", "Farm helper", "Greyshore farm stores",
                 9, 13, 998.36f, -1.05f, 123.63f));
 
@@ -184,7 +194,9 @@ namespace Mirthwood.Echoes
             new Shift("b15af348-94bd-4ae7-be07-c2c231263bbf", "Ivar", "Bartender", "Ashmire Inn",
                 12, 22, 212.5f, 1.92f, -228.9f, "Ashmire-Storefront Inn Variant (2)-e3108"),
             new Shift("e84a4f59-1626-40c8-95c6-7336be1d6a34", "Petra", "Herbalist", "Ashmire herb patch",
-                8, 14, 247.3f, 1.98f, -201.66f),
+                8, 10, 247.3f, 1.98f, -201.66f),
+            new Shift("e84a4f59-1626-40c8-95c6-7336be1d6a34", "Petra", Taproom, "Ashmire Inn",
+                12, 22, 211.20f, 1.902f, -228.95f, "Ashmire-Storefront Inn Variant (2)-e3108"),
             new Shift("0522ce9f-0dd4-434f-b25d-83545584c4a3", "Peppin", "Miner", "Ashmire ore field",
                 7, 14, 164.9f, 1.98f, -192.76f),
             new Shift("45cf56bd-f42d-4434-a87e-d3e2ca7264b8", "Rogue", "Tracker", "Ashmire southern trail",
