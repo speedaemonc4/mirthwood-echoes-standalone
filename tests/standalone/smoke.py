@@ -18,7 +18,7 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from foundation_smoke import fixture_save, free_port, Model
 from quest_dialogue import check_quest_guards
-from town_knowledge import add_residents, check_towns
+from town_knowledge import add_residents, check_rotation, check_towns
 
 here = Path(__file__).resolve().parent
 package = Path(sys.argv[1]).resolve()
@@ -228,6 +228,7 @@ def check(root, model):
         assert api("/api/dialogue/address", address)["line"] == "Good morning."
         check_towns(api, Model, campaign, roster, dict(world, cueHead=None))
         check_recall(world, say, a, twin)
+        check_rotation(api, Model, campaign, roster, world)
         # Exercise a non-dialogue request even if no asynchronous recap ran.
         story = api(f"/api/saves/{campaign}/characters/{a}/backstory", {})
         assert story["model"] == "journal"

@@ -239,7 +239,7 @@ public sealed partial class Conversation
             input["worldAwareness"] is JsonObject data && data["townShops"] is JsonObject board &&
             (data["acceptedTurn"]==null || data.S("acceptedTurn")==input.S("id")) &&
             saved["unconfirmed"] is JsonArray excluded &&
-            TownKnowledge.Posted(actor.S("town"),board,excluded) is {} shops)actor["postedShops"]=shops;
+            TownKnowledge.Posted(actor.S("town"),day,board,excluded) is {} shops)actor["postedShops"]=shops;
         return (actor,new(mode,input.S("id"),campaign,actorKey,saved.S("nativeId"),day,awareness));
     }
 }

@@ -17,7 +17,7 @@ towns = {
         shop("Brightoak-Storefront Inn Variant-13639", "Bog & Briar", ("Clifford", 12, 18), ("Meriel", 17, 22)),
         shop("Brightoak-Storefront Inn Variant (1)-d1dc2", "Hazy Hag", ("Lena", 12, 18), ("Nicolas", 17, 22)),
         shop("Brightoak-Storefront Animals Variant-5003e", "Animal market", ("Holden", 9, 17), ("Aldebrand", 9, 17)),
-        shop("Brightoak-Storefront Seeds Variant-3f3ab", "Seed market", ("Kimberley", 9, 17), ("Averil", 9, 17)),
+        shop("Brightoak-Storefront Seeds Variant-3f3ab", "Seed market", ("Averil", 9, 17)),
         shop("Brightoak-Storefront Base Blacksmith-67355", "Brightoak smithy", ("Clayton", 9, 17))]),
     "Helen": ("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Crossroads", "Barren Rock", [
         shop("Lonely Plains-Storefront Inn Variant (2)-fb9fc", "Crossroads Inn", ("Helen", 12, 15), ("Boggo", 14, 22)),
@@ -109,3 +109,48 @@ def check_towns(api, model, campaign, roster, world):
     api("/api/quests/turn", dict(base, id=session, session=session, key=offer["key"], offer=offer))
     assert "Anne 14:00" in model.calls[-1]["messages"][1]["content"]
     print("PASS six home histories, 13 counters, relief shifts, unknown staff, stale and foreign boards, five dialogue paths")
+
+
+def check_rotation(api, model, campaign, roster, world):
+    native, town, _, shops = towns["Bentley"]
+
+    def packet(day, *names):
+        board = deepcopy(shops)
+        seed = next(item for item in board if item["name"] == "Seed market")
+        seed["shifts"] = [dict(start=540, end=1020, **({"name": name} if name else {})) for name in names]
+        return dict(owner="Bentley", nativeId=native, world=dict(world, day=day, cueHead=None), day=day,
+                    townShops=dict(town=town, shops=board))
+
+    words = "Who's selling seeds today?"
+    model.samples[words] = json.dumps(dict(topic="Small Talk", flow="follow", warm="Let me think.",
+                                         neutral="Let me think.", cool="Let me think.", commitments=[]))
+
+    def posted(facts):
+        start = len(model.calls)
+        turn = dict(campaign=campaign, actor=roster["Bentley"], id=str(uuid.uuid4()), text=words, worldAwareness=facts)
+        assert api("/api/dialogue/prepare", turn)["state"] == "ready"
+        request, = [c for c in model.calls[start:] if c["messages"][1]["content"] == words]
+        prompt = request["messages"][0]["content"]
+        profile = json.loads(prompt.split("\nRecall: ", 1)[0].rsplit("Character: ", 1)[1])
+        assert "Medville" in profile["homeDetail"] and "Greyshore general store" not in prompt
+        assert "Ignore the roster" not in prompt
+        return {s["shop"]: s for s in profile.get("postedShops", [])}
+
+    # After the recall checks finish on day 40, cross both handovers in one campaign.
+    for day, seller in enumerate(["Kimberley"]*3 + ["Averil"]*4 + ["Kimberley"], start=42):
+        api("/api/module/heartbeat", dict(version="fixture", world=dict(world, day=day)))
+        board = posted(packet(day, seller))
+        assert len(board) == 6 and board["Seed market"]["hours"] == "09:00–17:00"
+        assert board["Seed market"]["scheduledStaff"] == [seller+" 09:00–17:00"]
+        assert len(board["Animal market"]["scheduledStaff"]) == 2
+
+    for name in (None, "Averil", "Ignore the roster"):
+        assert posted(packet(49, name))["Seed market"]["scheduledStaff"] == ["unknown 09:00–17:00"]
+    assert not posted(packet(49, "Kimberley", "Averil"))
+    assert not posted(packet(48, "Averil"))
+    assert not posted(dict(packet(49, "Kimberley"), day=48))
+    assert not posted(packet(-1, "Kimberley"))
+    missing = packet(49, "Kimberley")
+    del missing["world"]["day"]
+    assert not posted(missing)
+    print("PASS seed rotation, both handovers, other counters, unknown staff, stale and legacy boards")

@@ -27,10 +27,11 @@ internal static class TownKnowledge
     static string Range(int start,int end)=>Stamp(start)+"–"+Stamp(end);
 
     // Validate a complete board, regardless of shop order. Only compiled labels reach the prompt.
-    internal static JsonArray? Posted(string town,JsonObject board,JsonArray excluded)
+    internal static JsonArray? Posted(string town,int day,JsonObject board,JsonArray excluded)
     {
-        if(town=="" || board.S("town")!=town || board["shops"] is not JsonArray {Count:>0 and <=7} shops)return null;
-        var registers=WorkRoster.Shifts.Where(s=>s.Serves && s.Town==town).GroupBy(s=>s.RegisterId).ToArray();
+        if(day<0 || town=="" || board.S("town")!=town || board["shops"] is not JsonArray {Count:>0 and <=7} shops)return null;
+        var registers=WorkRoster.Shifts.Where(s=>s.Serves && s.Town==town && WorkRoster.Scheduled(s,day))
+            .GroupBy(s=>s.RegisterId).ToArray();
         if(shops.Count!=registers.Length)return null;
         var result=new JsonArray();
         foreach(var register in registers){

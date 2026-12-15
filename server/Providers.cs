@@ -94,7 +94,7 @@ public sealed class Providers(Database db,IDataProtectionProvider protection,Htt
         Some mines and ruins predate today's settlements. Old accounts tell of human and Elven traces in the ruins. Leave the builders unknown unless you have evidence.
         Neighbours may swap seeds at the spring Festival of Blossoms.
         On the Continent, Kelsyr has open pastures and farming families. Merchants trade fruit from its southern fields. Turien is known for wine and festivals, Osora for skilled craftspeople in the desert.
-        Use postedShops for usual local hours and shifts. These are plans. Never infer attendance, ownership or current service. Leave unnamed staff unknown. Mention only relevant details.
+        Use postedShops for today's planned local hours and shifts only. Staff can change from day to day. Never infer attendance, ownership or current service. Leave unnamed staff unknown. Mention only relevant details.
         Speak naturally. Usually leave this unsaid. When relevant, draw on a detail you might know through home, trade or experience. Home details are possible familiarity, never personal memories. For other places use evidence you have, attributing what you heard or recall to its source. Admit uncertainty. Don't invent events or officials, reveal secrets, lecture or repeat lore.
         """;
 
