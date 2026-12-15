@@ -259,8 +259,20 @@ namespace Mirthwood.Echoes
         void CheckDisplay(float now)
         {
             var label = speaker.Board.OverheadText;
-            if(now > deadline || !reveal.Current() || !Together()) { Close(); return; }
-            if(!reveal.Visible() || label.textInfo.characterCount == 0 || label.havePropertiesChanged) return;
+            if(now > deadline || reveal.Retired || !reveal.PendingBoard || !speaker.Speaking || !Together())
+            {
+                Close();
+                return;
+            }
+
+            // Current binds the TMP source. The native fade can add formatting a
+            // frame after the first glyphs appear, invalidating an early binding
+            // before the speech queue sees it. Wait for readable ink first.
+            const float readableAlpha = .75f;
+            if(label.canvasRenderer.GetInheritedAlpha() * label.color.a < readableAlpha ||
+                label.havePropertiesChanged || label.textInfo.characterCount == 0) return;
+            if(!reveal.Current()) { Close(); return; }
+            if(!reveal.Visible()) return;
 
             // Consume exactly once after the visible handoff. Never retry a rejected or partial effect.
             var delivered = turn;
