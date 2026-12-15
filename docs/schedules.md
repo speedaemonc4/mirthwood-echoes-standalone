@@ -1,6 +1,6 @@
 # Mirthwood: Echoes daily work and shop hours
 
-Steam 1.2.8 and 1.2.9 single-player only. The schedule has its own assembly check. Other interaction hooks keep their existing compatibility rules. The [roster](../module/WorkRoster.cs) gives 60 existing residents 72 shift definitions. Job assignments and opening times are design choices based on nearby workplaces, native occupations and settlement groups. They establish neither ownership nor recorded attendance. No new actors, succession records or save keys are created.
+Steam 1.2.8 and 1.2.9 single-player only. The schedule has its own assembly check. Other interaction hooks keep their existing compatibility rules. The [roster](../module/WorkRoster.cs) gives 60 existing residents 74 shift definitions. Job assignments and opening times are design choices based on nearby workplaces, native occupations and settlement groups. They establish neither ownership nor recorded attendance. No new actors, succession records or save keys are created.
 
 ## At the shop
 
@@ -17,6 +17,24 @@ Clayton and Anastasia can also serve while facing and working at their own loade
 The [schedule](../module/ResidentSchedule.cs) joins the native ordinary selector. Most commutes begin up to 20 game minutes before work. For the 09:00 Brightoak seed opening, Averil can set out at 07:00 and Kimberley at 07:30 on their respective workdays. Averil's longer allowance accounts for observed delays during morning conversations. Starting one hour before departure and through service, the seller skips new leisure trips and defers ordinary resident-to-resident chats. A reciprocal ambient exchange can finish at the next response boundary through native cleanup. Player Talk and invited groups retain priority. From departure through service a safe seller can give up a matching leisure walk and its reserved spot when the stall is active. Existing animations, sleep, meals and conversations can still delay arrival. The other seller keeps the ordinary day off. Workers walk to sampled points. Away from tills they make small local movements. Clerks hold their post and use native horizontal facing toward the register or the west customer approach at the seed stall. Talk can turn them. The scaled walk timeout is 90 seconds for the seed post and 60 seconds elsewhere. Three failed rounds of position checks lead to a 60-second cooldown before retry at a decision boundary. No teleport is requested. Resource workers such as Oscar and Dobbin return to the native work selector at their post. Stock work can choose a nearby resource or continue past a boundary. Counter duty suppresses discretionary native work.
 
 Inn staff and Brightoak general-store clerks give the counter one extra lookup after five scaled seconds when a shift loads without an active register. If it remains unavailable they can resume ordinary activities. Once the counter is active, a safe clerk in the commute window or on duty skips new leisure reservations and can hand over a matching walk to a relaxation spot. A clerk already reading can finish early through the native relaxation sequence, which stops the reading animation and releases the spot. This requires the matching reading pose and excludes live conversations, group gatherings, protected activities and disabled controllers. Other animations can still delay arrival. Service requires actual attendance throughout.
+
+### Tavern service and table rounds
+
+Both workers are scheduled from 12:00 to 22:00. They can set out from 10:00 once any earlier shift ends. Helen finishes baking at 11:00. Meriel and Petra finish gathering herbs at 10:00, and Pascal leaves the woodlot at 09:00.
+
+| Inn | Register | Tables and register cover |
+|---|---|---|
+| Bog & Briar | Clifford | Meriel |
+| Hazy Hag | Lena | Nicolas |
+| Crossroads Inn | Boggo | Helen |
+| Greyshore inn | Joan | Pascal |
+| Ashmire Inn | Ivar | Petra |
+
+Either worker can serve at their own post. A lone worker stays at the till. A [table round](../module/TavernCleaning.cs) can start only after both workers qualify there. The second worker can walk directly to another free table after wiping the first, with fresh checks for safe access and a route back. A round visits at most two different tables. No new table starts in the final 15 game minutes. After returning, the worker pauses at the register before another round.
+
+The cleaner cannot serve while away. Losing the other worker, a blocked register, a conversation, an open Trade menu, danger, a quest or a change of shift or scene interrupts cleaning. The cleaner walks back when eligible. If neither worker qualifies, the till stays unattended. No remote sale fills that gap.
+
+The [original wipe](../module/TavernWipe.cs) uses a short side-facing hand motion and a cosmetic cloth at an empty tabletop edge. The native adult East-West idle and petting reach inform the planted stance and hand travel. The cloth is a temporary visual prop. It changes no inventory, furniture or shared character skin. Check the projected contact, mirroring, sleeves, table overlap, grip and removal on interruption at each inn in a copied save. Verify both single-table and direct table-to-table rounds, blocked paths, missing cover, closing and reload. Authored approaches alone do not establish that a worker can reach a free edge.
 
 ### Alternative work positions
 

@@ -30,6 +30,7 @@ namespace Mirthwood.Echoes
         static readonly Dictionary<string, Shift[]> Shops = WorkRoster.Shifts.Where(s => s.Serves && s.RegisterId.Length != 0)
             .GroupBy(s => s.RegisterId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.Start).ToArray());
         static readonly ConditionalWeakTable<NPCController, Duty> Duties = new ConditionalWeakTable<NPCController, Duty>();
+        static readonly HashSet<Duty> CleaningDuties = new HashSet<Duty>();
         static readonly Type Npc = typeof(NPCController);
         static readonly System.Reflection.FieldInfo ActiveTree = AccessTools.Field(Npc, "_activeTreeRef");
         static readonly System.Reflection.FieldInfo Quest = AccessTools.Field(Npc, "questLocation");
@@ -46,6 +47,7 @@ namespace Mirthwood.Echoes
                 build != new Guid("f92e337a-63f8-46f5-a77a-758899745270")) return;
             hooks.CreateClassProcessor(typeof(Routine)).Patch();
             hooks.CreateClassProcessor(typeof(RouteOwner)).Patch();
+            hooks.CreateClassProcessor(typeof(Loading)).Patch();
             hooks.CreateClassProcessor(typeof(Meal)).Patch();
             hooks.CreateClassProcessor(typeof(Admission)).Patch();
             hooks.CreateClassProcessor(typeof(Arrival)).Patch();
@@ -78,11 +80,14 @@ namespace Mirthwood.Echoes
         internal static bool SeedPriority(NPCController npc) => SafeOrdinary(npc) &&
             npc.CharacterInfo?.id is string id && Jobs.TryGetValue(id, out var jobs) && SeedWindow(jobs);
 
+        static int LeadMinutes(Shift shift) => shift.RegisterId == WorkRoster.SeedMarket
+            ? SeedCommute.LeadMinutes(shift) : WorkRoster.IsTavern(shift) ? 120 : 20;
+
         static Shift Current(Shift[] jobs, int minute, int day)
         {
             foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) && WorkRoster.Active(s, minute)) return s;
             foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) &&
-                (s.Start + 1440 - minute) % 1440 <= (s.RegisterId == WorkRoster.SeedMarket ? SeedCommute.LeadMinutes(s) : 20)) return s;
+                (s.Start + 1440 - minute) % 1440 <= LeadMinutes(s)) return s;
             return null;
         }
 
@@ -109,7 +114,10 @@ namespace Mirthwood.Echoes
 
             static BehaviorTreeBuilder AddDuty(BehaviorTreeBuilder builder, NPCController npc)
             {
-                if (Duties.TryGetValue(npc, out var previous)) previous.RestoreDistance();
+                if (Duties.TryGetValue(npc, out var previous)) {
+                    previous.StopCleaning();
+                    previous.RestoreDistance();
+                }
                 Duties.Remove(npc);
                 var duty = new Duty(npc);
                 Duties.Add(npc, duty);
@@ -131,6 +139,15 @@ namespace Mirthwood.Echoes
             }
         }
 
+        [HarmonyPatch(typeof(SaveMaster), nameof(SaveMaster.SyncLoad))]
+        static class Loading
+        {
+            static void Prefix()
+            {
+                foreach (var duty in CleaningDuties.ToArray()) duty.StopCleaning();
+            }
+        }
+
         // Quest, household and combat takeovers can suspend the ordinary tree
         // without another Tick. Return the agent setting before native movement.
         [HarmonyPatch]
@@ -144,7 +161,12 @@ namespace Mirthwood.Echoes
 
             static void Prefix(NPCController __instance, System.Reflection.MethodBase __originalMethod)
             {
-                if (!Duties.TryGetValue(__instance, out var duty) || !duty.PrecisionWalk) return;
+                if (!Duties.TryGetValue(__instance, out var duty)) return;
+                if (duty.Cleaning) {
+                    if (__originalMethod.Name == "OnDisable") duty.StopCleaning();
+                    else duty.UpdateCleaning();
+                }
+                if (!duty.PrecisionWalk) return;
                 if (__originalMethod.Name == "OnDisable" || !Solo || !Ordinary(__instance, out _) ||
                     !Safe(__instance) || !duty.OwnsPath) duty.RestoreDistance();
             }
@@ -212,7 +234,7 @@ namespace Mirthwood.Echoes
             internal BehaviorTree Tree;
             Shift current;
             string session;
-            internal Shift Assignment => arrived && session == NativeCues.Session && agent &&
+            internal Shift Assignment => !Cleaning && arrived && session == NativeCues.Session && agent &&
                 day == Today && site && site.isActiveAndEnabled && agent.isActiveAndEnabled &&
                 agent.isOnNavMesh && !agent.isOnOffMeshLink && !agent.pathPending && !agent.hasPath ? current : null;
             bool arrived;
@@ -304,8 +326,104 @@ namespace Mirthwood.Echoes
                 return true;
             }
 
+            // The cleaner is still a full counter worker. Only step away after
+            // both named workers have actually qualified at this register.
+            internal bool Cleaning { get; private set; }
+            NPCController keeper;
+            bool restOnReturn;
+            float nextVisit, nextIdentityCheck;
+            Vector3 visitCounter;
+
+            bool NeedsRest()
+            {
+                var needs = vitals ? vitals.GetCurrentVitals() : null;
+                float hour = DayNightCycle.Instance.timeOfDay;
+                return needs != null && needs.maxEnergyDrain > 60 && (hour > .75f || hour < .25f);
+            }
+
+            bool Covered()
+            {
+                if (!SafeOrdinary(npc) || !Enrolled || !CanRedirect || day != Today || NeedsRest() ||
+                    !SaveMaster.IsSlotLoaded() || TradeMenuController.IsOpen() ||
+                    !Post.HasValue || !site || !site.isActiveAndEnabled ||
+                    site.GetComponent<Saveable>()?.SaveIdentification != current.RegisterId ||
+                    !WorkRoster.Active(current, Minute) || !WorkRoster.Scheduled(current, Today) ||
+                    !Shops.TryGetValue(current.RegisterId, out var pair) || pair.Length != 2)
+                    return false;
+
+                var server = pair[0] == current ? pair[1] : pair[0];
+                var counter = site.transform.position;
+                if (server.ResidentId == current.ResidentId || WorkRoster.IsCleaner(server) ||
+                    !WorkRoster.Active(server, Minute) || !WorkRoster.Scheduled(server, Today) ||
+                    (Cleaning && (counter - visitCounter).sqrMagnitude > .0001f)) return false;
+
+                if (!Cleaning || Time.time >= nextIdentityCheck) {
+                    // Pin this particular colleague, not any replacement with a similar name.
+                    var residents = UnityEngine.Object.FindObjectsOfType<NPCController>();
+                    var partner = Unique(server, residents);
+                    if (!partner || (Cleaning && partner != keeper) || Unique(current, residents) != npc)
+                        return false;
+                    keeper = partner;
+                    nextIdentityCheck = Time.time + .5f;
+                }
+                if (!keeper || keeper.CharacterInfo?.id != server.ResidentId ||
+                    keeper.CharacterInfo.name?.Trim() != server.Name || npc.CharacterInfo.name?.Trim() != current.Name ||
+                    string.IsNullOrEmpty(Plugin.Owner(npc))) return false;
+                var partnerChat = keeper.GetComponent<NPCChatController>();
+                return !(partnerChat && (partnerChat.IsChatting || GroupGathering.Holds(partnerChat))) &&
+                    Present(server, counter, keeper) && (Cleaning || Present(current, counter, npc));
+            }
+
+            void TryCleaning()
+            {
+                if (!WorkRoster.IsCleaner(current)) return;
+                if (restOnReturn) {
+                    restOnReturn = false;
+                    nextVisit = Time.time + 5;
+                }
+                if (Time.time < nextVisit || Minute >= current.End - 15) return;
+                nextVisit = Time.time + 2;
+                if (!Covered()) return;
+                visitCounter = site.transform.position;
+                if (!TavernCleaning.Tick(npc, current, agent, Post.Value, visitCounter)) return;
+                Cleaning = true;
+                arrived = false;
+                CleaningDuties.Add(this);
+            }
+
+            internal void UpdateCleaning()
+            {
+                if (!Covered()) {
+                    StopCleaning();
+                    return;
+                }
+                if (!TavernCleaning.Tick(npc, current, agent, Post.Value, visitCounter))
+                    FinishVisit();
+            }
+
+            internal void StopCleaning()
+            {
+                if (!Cleaning) return;
+                TavernCleaning.Cancel(npc);
+                FinishVisit();
+            }
+
+            void FinishVisit()
+            {
+                CleaningDuties.Remove(this);
+                Cleaning = false;
+                keeper = null;
+                arrived = false;
+                restOnReturn = true;
+                next = 0; // The ordinary duty owns the return trip and must confirm arrival again.
+            }
+
             internal TaskStatus Tick()
             {
+                if (Cleaning) {
+                    if (Covered()) return TaskStatus.Continue;
+                    StopCleaning();
+                }
                 var id = npc.CharacterInfo?.id;
                 bool eligible = Solo && DayNightCycle.Instance && npc.HasAuthority;
                 if (Id != id || !eligible) {
@@ -322,7 +440,8 @@ namespace Mirthwood.Echoes
                 if (!Enrolled) return TaskStatus.Failure;
                 int today = Today;
                 var job = Current(shifts, Minute, today);
-                if (chat && chat.IsChatting && ScheduledToday) return TaskStatus.Continue;
+                if (chat && ScheduledToday && (chat.IsChatting ||
+                    job != null && WorkRoster.IsTavern(job) && GroupGathering.Holds(chat))) return TaskStatus.Continue;
                 if (session != NativeCues.Session || current != job || day != today) {
                     if (session == NativeCues.Session) Release();
                     else { RestoreDistance(); walking = false; }
@@ -331,7 +450,9 @@ namespace Mirthwood.Echoes
                     day = today;
                     random = new System.Random(Id.GetHashCode() ^ day);
                     current = job;
-                    nextSiteCheck = 0;
+                    keeper = null;
+                    restOnReturn = false;
+                    nextVisit = nextSiteCheck = 0;
                     waitForSiteUntil = ServicePriority(job) ? Time.time + 5 : 0;
                     site = null;
                     failures = 0;
@@ -352,9 +473,7 @@ namespace Mirthwood.Echoes
                 }
                 if (!Safe(npc)) { arrived = false; return TaskStatus.Continue; }
                 // Meals are assumed at work. Only the native evening sleep threshold releases duty here.
-                var needs = vitals ? vitals.GetCurrentVitals() : null;
-                float hour = DayNightCycle.Instance.timeOfDay;
-                if (needs != null && needs.maxEnergyDrain > 60 && (hour > .75f || hour < .25f)) {
+                if (NeedsRest()) {
                     Release();
                     arrived = false;
                     next = 0;
@@ -431,6 +550,7 @@ namespace Mirthwood.Echoes
                     // Face the customer from the post actually reached.
                     if (job.RegisterId == WorkRoster.SeedMarket) counter.x -= 1.19f;
                     GroupGathering.Face(npc, counter);
+                    TryCleaning();
                     return TaskStatus.Continue;
                 }
 
@@ -620,14 +740,22 @@ namespace Mirthwood.Echoes
             }
         }
 
-        static bool Serving(Shift shift, Vector3 counter, NPCController[] residents)
+        static bool Serving(Shift shift, Vector3 counter, NPCController[] residents) =>
+            Present(shift, counter, Unique(shift, residents));
+
+        static NPCController Unique(Shift shift, NPCController[] residents)
         {
             NPCController worker = null;
             foreach (var npc in residents) {
                 if (!npc || npc.CharacterInfo?.id != shift.ResidentId) continue;
-                if (worker) return false;
+                if (worker) return null;
                 worker = npc;
             }
+            return worker;
+        }
+
+        static bool Present(Shift shift, Vector3 counter, NPCController worker)
+        {
             if (!Safe(worker) || !worker.HasAuthority || string.IsNullOrEmpty(Plugin.Owner(worker))) return false;
             if (worker.enabled) {
                 if (!Ordinary(worker, out var duty) || duty.Assignment != shift) return false;
