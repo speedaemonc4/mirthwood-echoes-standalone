@@ -41,7 +41,7 @@ namespace Mirthwood.Echoes
         private ReactionVoices reactionVoices;
         internal static ReactionVoices Voices => instance && instance.isActiveAndEnabled ? instance.reactionVoices : null;
         internal static bool TalkActive => instance.dialogue.Visible || instance.dialogue.GroupActive ||
-            QuestPanel.Active || instance.dialogue.PassingVoicePending;
+            QuestPanel.Active || instance.dialogue.PassingVoicePending || ConversationSpeech.Pending;
         private string probing,completedProbe,completedPacket;
         private IsolatedGameRun isolated;
         private JArray testObservations;
@@ -78,6 +78,8 @@ namespace Mirthwood.Echoes
                 catch(Exception error){Logger.LogWarning(patch.Name+": "+error.GetBaseException().Message);}
             }
             QuestPanel.Install(this,hooks);
+            try { NativeSpeech.Install(this,hooks); }
+            catch(Exception e){Logger.LogWarning("Native speech setup failed: "+e.GetBaseException().Message);}
             NativeCues.Start(this);
             InteractionHooks.Install(hooks,Logger);
             try { ResidentSchedule.Install(hooks); }
@@ -215,10 +217,15 @@ namespace Mirthwood.Echoes
         }
         internal static readonly System.Reflection.FieldInfo Selected=AccessTools.Field(typeof(PlayerChat),"SelectedNPC");
         [HarmonyPatch(typeof(SaveMaster),nameof(SaveMaster.SyncLoad))]
-        static class LoadHook {static void Prefix(){NativeCues.Load();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();instance?.dialogue?.Close();if(instance!=null)instance.nextBeat=0;}}
+        static class LoadHook {static void Prefix(){NativeSpeech.Reset();NativeCues.Load();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();instance?.dialogue?.Close();if(instance!=null)instance.nextBeat=0;}}
 
-        private void LateUpdate(){dialogue?.Follow();}
-        private void OnSceneChanged(Scene oldScene, Scene newScene) { NativeCues.Clear();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();dialogue?.Close(); }
+        private void LateUpdate()
+        {
+            dialogue?.Follow();
+            NativeSpeech.Tick();
+            ConversationSpeech.Tick();
+        }
+        private void OnSceneChanged(Scene oldScene, Scene newScene) { NativeSpeech.Reset();NativeCues.Clear();WorldAwareness.ClearApproaches();InteractionHooks.Reset();QuestPanel.Close();dialogue?.Close(); }
         private void OnHeartbeat(string body)
         {
             if (probing != null || string.IsNullOrEmpty(body)) return;
@@ -378,7 +385,7 @@ namespace Mirthwood.Echoes
                 AccessTools.Method(typeof(PlayerChat),"OpenQuickChat").Invoke(chat,null);
         }
         private void OnEnable(){if(instance==this&&ReplacesTalk)RefreshSelectedOptions(true);}
-        private void OnDisable(){dialogue?.Close();QuestPanel.Close();if(!enabled&&instance==this)RefreshSelectedOptions(false);}
+        private void OnDisable(){NativeSpeech.Reset();dialogue?.Close();QuestPanel.Close();if(!enabled&&instance==this)RefreshSelectedOptions(false);}
         private void OnDestroy() { SceneManager.activeSceneChanged -= OnSceneChanged; QuestPanel.Close(); dialogue?.Close(); reactionVoices?.Dispose(); hooks.UnpatchSelf(); instance = null; }
 
         [HarmonyPatch(typeof(NPCChatController), "ReceiveResponse")]

@@ -37,7 +37,7 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
     public async Task<SpokenPart[]> Speak(JsonObject input,CancellationToken ct)
     {
         string voice=input.Required("voice",32), text=input.Required("text",1200);
-        if(!cast.Roster().Any(v=>v.Id==voice))throw new UserError("Unknown cast voice.");
+        if(voice!="narrator"&&!cast.Roster().Any(v=>v.Id==voice))throw new UserError("Unknown cast voice.");
         if(!(await cast.Settings()).Enabled)throw new UserError("Voice playback is off.",409);
         await gate.WaitAsync(ct);
         try{
