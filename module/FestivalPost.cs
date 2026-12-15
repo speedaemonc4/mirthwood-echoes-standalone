@@ -73,10 +73,17 @@ namespace Mirthwood.Echoes
         {
             // A global baked mesh can still exist while local scenery is unloaded.
             // Preserve the original sample window for ordinary long commutes.
-            if ((post - origin).sqrMagnitude > .75f * .75f && !LoadedFloor(post)) return false;
-            if (Mathf.Abs(post.y - origin.y) > .8f) {
+            var surveyed = AlternatePositions.Origin(shift);
+            bool relocated = surveyed.x != origin.x || surveyed.z != origin.z;
+            if ((relocated || (post - origin).sqrMagnitude > .75f * .75f) && !LoadedFloor(post)) return false;
+            if (relocated) {
+                // Keep the first attempt at the original marker. A separate
+                // outdoor work area must have its own loaded ground and floor.
+                if ((post - surveyed).sqrMagnitude < (post - origin).sqrMagnitude) origin = surveyed;
+                if (SpeakerPerception.SameInterior(origin, origin) || !OnTerrain(origin)) return false;
+            } else if (Mathf.Abs(post.y - origin.y) > .8f) {
                 // Only surveyed outdoor jobs supply a corrected reference height.
-                origin = AlternatePositions.Origin(shift);
+                origin = surveyed;
                 if (SpeakerPerception.SameInterior(post, post)) return false;
             }
             if (!SpeakerPerception.SameWorkFloor(origin, post)) return false;
@@ -102,9 +109,10 @@ namespace Mirthwood.Echoes
             return true;
         }
 
-        static bool LoadedFloor(Vector3 post)
+        static bool LoadedFloor(Vector3 post) => SpeakerPerception.SameInterior(post, post) || OnTerrain(post);
+
+        static bool OnTerrain(Vector3 post)
         {
-            if (SpeakerPerception.SameInterior(post, post)) return true;
             float? ground = TerrainHelper.GetTerrainHitPoint(post);
             return ground.HasValue && Mathf.Abs(post.y - ground.Value) <= .8f;
         }
