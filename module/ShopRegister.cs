@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Lowscope.Saving;
 using Lowscope.Saving.Components;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using _Mirthwood.Scripts.Demo.Items;
 using _Mirthwood.Scripts.Demo.Menus;
 using _Mirthwood.Scripts.Demo.OnlineMultiplayer;
@@ -96,28 +98,93 @@ namespace Mirthwood.Echoes
                 ResidentSchedule.TryShop(id, counter.transform.position, out open, out status);
         }
 
+        // The native horizontal groups control widths only. The canvas stacks
+        // options from the height of Action Label, alongside the unmodified icon.
+        sealed class Prompt
+        {
+            internal readonly TextMeshProUGUI Label;
+            readonly RectTransform paper;
+            readonly LayoutElement layout;
+            readonly float textHeight, paperHeight, minimum;
+            string last;
+
+            internal Prompt(TextMeshProUGUI label, RectTransform background, LayoutElement element)
+            {
+                Label = label;
+                paper = background;
+                layout = element;
+                textHeight = label.rectTransform.sizeDelta.y;
+                paperHeight = paper.sizeDelta.y;
+                minimum = layout.minWidth;
+            }
+
+            internal void Show(string action, string status)
+            {
+                string text = action + "\n<size=85%>" + status + "</size>";
+                if (last == text) return;
+                last = text;
+                var size = Label.GetPreferredValues(text, float.PositiveInfinity, float.PositiveInfinity);
+                // Leave room on the 454.5-unit canvas for the key and native
+                // 30-unit side insets. Keep hours together in every language.
+                if (size.x > 310f && status.Contains(" · ")) {
+                    text = action + "\n<size=85%>" + status.Replace(" · ", "\n") + "</size>";
+                    size = Label.GetPreferredValues(text, float.PositiveInfinity, float.PositiveInfinity);
+                }
+                Label.text = text;
+                layout.minWidth = Math.Max(minimum, size.x + 64f);
+                Height(Label.rectTransform, Math.Max(textHeight, size.y + 4f));
+                Height(paper, Math.Max(paperHeight, size.y + 32f));
+            }
+
+            static void Height(RectTransform rect, float value) =>
+                rect.sizeDelta = new Vector2(rect.sizeDelta.x, value);
+
+            internal void Restore()
+            {
+                Height(Label.rectTransform, textHeight);
+                Height(paper, paperHeight);
+                layout.minWidth = minimum;
+            }
+        }
+
+        static readonly ConditionalWeakTable<GameObject, Prompt> Prompts = new ConditionalWeakTable<GameObject, Prompt>();
+
+        [HarmonyPrefix, HarmonyPatch(typeof(ContextOptionPool), "ReturnToPool")]
+        static void RestorePrompt(GameObject __0)
+        {
+            if (!Prompts.TryGetValue(__0, out var prompt)) return;
+            Prompts.Remove(__0);
+            prompt.Restore();
+        }
+
         [HarmonyPostfix, HarmonyPatch(typeof(ContextOptionPool), "SetupOption")]
         static void ShowHours(GameObject __0, IContextMenu.Option __1)
         {
+            RestorePrompt(__0);
             if (!(__1?.Callback?.Target is TradeContextMenu counter) ||
                 !Governed(counter, out _, out string status)) return;
 
             var label = __0.transform.Find("Action Label/Action Text")?.GetComponent<TextMeshProUGUI>();
-            // Returning the pooled option deactivates its children and stops this coroutine.
-            if (label) label.StartCoroutine(RefreshLabel(label, __1, counter, status));
+            var paper = label ? label.rectTransform.parent as RectTransform : null;
+            var layout = paper ? paper.GetComponent<LayoutElement>() : null;
+            if (!layout) return;
+            var prompt = new Prompt(label, paper, layout);
+            Prompts.Add(__0, prompt);
+            label.StartCoroutine(RefreshLabel(__0, prompt, __1, counter, status));
         }
 
-        static IEnumerator RefreshLabel(TextMeshProUGUI label, IContextMenu.Option option,
+        static IEnumerator RefreshLabel(GameObject row, Prompt prompt, IContextMenu.Option option,
             TradeContextMenu counter, string status)
         {
             var delay = new WaitForSecondsRealtime(0.2f);
             do
             {
-                string text = option.NameLocalized + "\n<size=85%>" + DisplayHours(status) + "</size>";
-                if (label.text != text) label.text = text;
+                prompt.Show(option.NameLocalized, DisplayHours(status));
                 yield return delay;
+                if (!Prompts.TryGetValue(row, out var active) || active != prompt) yield break;
             } while (Governed(counter, out _, out status));
-            label.text = option.NameLocalized;
+            RestorePrompt(row);
+            prompt.Label.text = option.NameLocalized;
         }
 
         // Conditional counters evaluate their own quest/morality refusal before calling this base method.

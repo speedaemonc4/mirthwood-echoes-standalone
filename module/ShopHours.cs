@@ -40,7 +40,7 @@ namespace Mirthwood.Echoes
                 label.text = hours;
                 original = rect.anchoredPosition;
                 title = rect;
-                title.anchoredPosition = original + new Vector2(0, 26f);
+                title.anchoredPosition = original + new Vector2(0, 9f);
                 line.SetActive(true);
             }
             catch (Exception error) {
