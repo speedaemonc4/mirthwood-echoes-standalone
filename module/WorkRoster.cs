@@ -38,7 +38,7 @@ namespace Mirthwood.Echoes
             return minute >= shift.Start && minute < shift.End;
         }
 
-        // Steam 1.2.8 world coordinates (X, elevation, Z). Site centres need a reachable
+        // Steam 1.2.8 and 1.2.9 world coordinates (X, elevation, Z). Site centres need a reachable
         // floor sample. Service coordinates are individual standing spots beside the
         // till, including the authored stationary placements of Clifford and Clayton.
         // Character IDs are opaque strings, including Isolda's non-GUID identifier.
@@ -66,9 +66,9 @@ namespace Mirthwood.Echoes
 
             Settlement("Brightoak",
             new Shift("2bd29d3b-f548-4823-8b24-300b063a3a3e", "Bentley", "Merchant", "General store",
-                9, 14, -167.62f, -0.04f, -124.6f, "Brightoak-Storefront General Variant-be514"),
+                9, 14, -168.02f, 0.022f, -127.40f, "Brightoak-Storefront General Variant-be514"),
             new Shift("1e4458b5-3626-4487-8030-f7ce3bf95cc2", "Farrah", "Relief merchant", "General store",
-                12, 17, -166.4f, -0.04f, -124.6f, "Brightoak-Storefront General Variant-be514"),
+                12, 17, -166.00f, 0.022f, -127.40f, "Brightoak-Storefront General Variant-be514"),
             new Shift("41e8f724-3eca-486a-9910-a108e4b51bcb", "Clifford", "Bartender", "Bog & Briar",
                 12, 18, -172.034f, 0.009f, -102.324f, "Brightoak-Storefront Inn Variant-13639"),
             new Shift("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", "Meriel", "Herbalist", "Brightoak herb patch",
@@ -84,9 +84,9 @@ namespace Mirthwood.Echoes
             new Shift("09dc4ede-0e51-42d2-9db8-9b61c697d3b5", "Holden", "Rancher", "Brightoak pasture",
                 6, 8, -133.88f, -0.06f, -159.9f),
             new Shift("09dc4ede-0e51-42d2-9db8-9b61c697d3b5", "Holden", "Livestock trader", "Animal market",
-                9, 17, -111.72f, 0f, -149.98f, "Brightoak-Storefront Animals Variant-5003e"),
+                9, 17, -112.11f, 0.022f, -151.78f, "Brightoak-Storefront Animals Variant-5003e"),
             new Shift("8344e56d-74d7-4893-9d15-739eb647f0b2", "Kimberley", "Seed seller", "Seed market",
-                9, 17, -112.55f, 0.01f, -75.41f, "Brightoak-Storefront Seeds Variant-3f3ab"),
+                9, 17, -112.91f, 0.022f, -78.78f, "Brightoak-Storefront Seeds Variant-3f3ab"),
             new Shift("92f14ad3-3d00-414b-a341-0d3316c6e7b1", "Clayton", "Blacksmith", "Brightoak smithy",
                 9, 17, -203.06f, 0.097f, -151.77f, "Brightoak-Storefront Base Blacksmith-67355"),
             new Shift("998fa0a8-8bad-4e7f-b0e5-f64617e5b16a", "Eliza", "Seamstress", "Brightoak marketplace",
@@ -100,9 +100,9 @@ namespace Mirthwood.Echoes
             new Shift("b9c0b849-9d66-4a51-9b13-f90d528eb52a", "Renoldus", "Poultry farmer", "Brightoak farm",
                 7, 15, -123.32f, -0.06f, -46.13f),
             new Shift("8e0e32ff-4c3f-4c75-af76-72a763a6f6ba", "Averil", "Seed seller", "Seed market",
-                9, 17, -112.55f, 0.01f, -76.59f, "Brightoak-Storefront Seeds Variant-3f3ab"),
+                9, 17, -114.25f, 0.022f, -78.73f, "Brightoak-Storefront Seeds Variant-3f3ab"),
             new Shift("1e211a6d-69cc-49a5-a351-7b6fa4852884", "Aldebrand", "Livestock trader", "Animal market",
-                9, 17, -110.66f, 0f, -149.45f, "Brightoak-Storefront Animals Variant-5003e"),
+                9, 17, -110.06f, 0.022f, -151.78f, "Brightoak-Storefront Animals Variant-5003e"),
             new Shift("850484d4-c912-4e3c-a8af-8a8d891be5c8", "Brigette", "Baker", "Brightoak bakehouse",
                 5, 11, -201.45f, -0.06f, -130.02f),
             new Shift("e76010ab-eedc-49b0-bc40-984d0fbc6987", "Hale", "Baker", "Brightoak bakehouse",

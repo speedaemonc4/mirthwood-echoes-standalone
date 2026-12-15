@@ -278,7 +278,10 @@ namespace Mirthwood.Echoes
                     if (job.Serves) {
                         // Hold the till. Native Talk can still turn the resident.
                         next = Time.time + .5f;
-                        GroupGathering.Face(npc, site.transform.position);
+                        var customer = site.transform.position;
+                        // The seed stall is approached from the west, beside the table.
+                        if (job.RegisterId == "Brightoak-Storefront Seeds Variant-3f3ab") customer.x -= 1.19f;
+                        GroupGathering.Face(npc, customer);
                         return TaskStatus.Continue;
                     }
                     // At the authored resource area let the native work selector equip
