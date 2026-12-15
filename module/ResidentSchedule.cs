@@ -230,10 +230,6 @@ namespace Mirthwood.Echoes
                         return TaskStatus.Failure;
                     }
                 }
-                if (failures >= 3) {
-                    if (Time.time < next) return TaskStatus.Failure;
-                    failures = 0;
-                }
                 if (!Safe(npc)) { arrived = false; return TaskStatus.Continue; }
                 // Workers eat on site. Only the native evening sleep threshold releases duty here.
                 var needs = vitals ? vitals.GetCurrentVitals() : null;
@@ -243,6 +239,11 @@ namespace Mirthwood.Echoes
                     arrived = false;
                     next = 0;
                     return TaskStatus.Failure;
+                }
+                if (failures >= 3) {
+                    // A clerk waiting for a route must not begin a native outing.
+                    if (Time.time < next) return job.Serves ? TaskStatus.Continue : TaskStatus.Failure;
+                    failures = 0;
                 }
                 if (!agent || !agent.isActiveAndEnabled || !agent.isOnNavMesh) {
                     arrived = false;
@@ -307,7 +308,7 @@ namespace Mirthwood.Echoes
             }
         }
 
-        static bool Solo => installed && !MultiplayerSession.IsConnected && InputDevicesManager.Instance &&
+        internal static bool Solo => installed && !MultiplayerSession.IsConnected && InputDevicesManager.Instance &&
             InputDevicesManager.Instance.playerMode == PlayerMode.single;
 
         static bool Ordinary(NPCController npc, out Duty duty) => Duties.TryGetValue(npc, out duty) &&
@@ -472,6 +473,12 @@ namespace Mirthwood.Echoes
             ranges.Add(Stamp(start) + "–" + Stamp(end));
             return string.Join(", ", ranges);
         }
+
+        internal static IEnumerable<Shift[]> LocalShops(string town) =>
+            Shops.Values.Where(shifts => shifts[0].Town == town);
+
+        internal static string PostedHours(string id) =>
+            Shops.TryGetValue(id, out var shifts) ? Hours(shifts) : null;
 
         internal static bool TryShop(string registerId, Vector3 counterPosition, out bool canTrade, out string hoursAndStatus)
         {

@@ -1,3 +1,6 @@
+#nullable enable
+using System.Collections.Generic;
+
 namespace Mirthwood.Echoes
 {
     internal static class WorkRoster
@@ -5,6 +8,7 @@ namespace Mirthwood.Echoes
         internal sealed class Shift
         {
             internal readonly string ResidentId, Name, Role, Workplace, RegisterId;
+            internal string Town = string.Empty;
             internal readonly int Start, End;
             internal readonly float X, Y, Z;
             internal readonly bool HasTarget, Serves;
@@ -38,9 +42,29 @@ namespace Mirthwood.Echoes
         // floor sample. Service coordinates are individual standing spots beside the
         // till, including the authored stationary placements of Clifford and Clayton.
         // Character IDs are opaque strings, including Isolda's non-GUID identifier.
-        internal static readonly Shift[] Shifts =
+        internal static readonly Shift[] Shifts = Build();
+
+        // The level4 settlement groups, including residents nested under quest
+        // listeners, are more specific than the catalogue's default Brightoak.
+        internal static string? Town(string residentId)
         {
-            // Brightoak
+            foreach (var shift in Shifts)
+                if (shift.ResidentId == residentId) return shift.Town;
+            return null;
+        }
+
+        static Shift[] Build()
+        {
+            var shifts = new List<Shift>();
+            void Settlement(string town, params Shift[] members)
+            {
+                foreach (var member in members) {
+                    member.Town = town;
+                    shifts.Add(member);
+                }
+            }
+
+            Settlement("Brightoak",
             new Shift("2bd29d3b-f548-4823-8b24-300b063a3a3e", "Bentley", "Merchant", "General store",
                 9, 14, -167.62f, -0.04f, -124.6f, "Brightoak-Storefront General Variant-be514"),
             new Shift("1e4458b5-3626-4487-8030-f7ce3bf95cc2", "Farrah", "Relief merchant", "General store",
@@ -106,9 +130,9 @@ namespace Mirthwood.Echoes
             new Shift("cc970a0c-bfe9-4df0-8985-40de8344353a", "Edgar", "Guard", "Brightoak afternoon watch",
                 14, 19, -149.67f, -0.06f, -79.77f),
             new Shift("cc970a0c-bfe9-4df0-8985-40de8344353a", "Edgar", "Guard", "Brightoak evening watch",
-                19, 22, -228.83f, -0.06f, -72.74f),
+                19, 22, -228.83f, -0.06f, -72.74f));
 
-            // Crossroads
+            Settlement("Crossroads",
             new Shift("8933a0cf-74d6-4553-943a-90347241b4d8", "Boggo", "Bartender", "Crossroads Inn",
                 14, 22, 515.53f, 3f, -133.52f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
             new Shift("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Helen", "Baker", "Crossroads bakery",
@@ -122,9 +146,9 @@ namespace Mirthwood.Echoes
             new Shift("7e82efb8-f64a-4ff5-b94e-d2d406e52507", "Milo", "Guard", "Crossroads east watch",
                 14, 19, 539.02f, 2.99f, -158.68f),
             new Shift("7e82efb8-f64a-4ff5-b94e-d2d406e52507", "Milo", "Guard", "Crossroads west watch",
-                19, 22, 485.02f, 2.99f, -145.28f),
+                19, 22, 485.02f, 2.99f, -145.28f));
 
-            // Greyshore
+            Settlement("Greyshore",
             new Shift("7f4dcf60-7e8d-467d-9171-3e16b600cf24", "Annora", "Merchant", "Greyshore general store",
                 9, 15, 944.55f, 4.1f, 135.75f, "Stormreach Coast-Storefront General Variant (1)-d0f64"),
             new Shift("ed8bee15-08c7-4895-b3c3-501a341034c9", "Anne", "Herbalist", "Greyshore herb patch",
@@ -142,9 +166,9 @@ namespace Mirthwood.Echoes
             new Shift("6d057304-03da-4ace-bcdc-7240264f6a86", "Pascal", "Woodcutter", "Greyshore woodland",
                 7, 15, 839.42f, 4.1f, 69.76f),
             new Shift("3000574f-d422-4c4f-82d1-16d37ba174aa", "Sybilla", "Farm helper", "Greyshore farm stores",
-                9, 13, 998.36f, -1.05f, 123.63f),
+                9, 13, 998.36f, -1.05f, 123.63f));
 
-            // Ashmire
+            Settlement("Ashmire",
             new Shift("b15af348-94bd-4ae7-be07-c2c231263bbf", "Ivar", "Bartender", "Ashmire Inn",
                 12, 22, 212.5f, 1.92f, -228.9f, "Ashmire-Storefront Inn Variant (2)-e3108"),
             new Shift("e84a4f59-1626-40c8-95c6-7336be1d6a34", "Petra", "Herbalist", "Ashmire herb patch",
@@ -158,21 +182,21 @@ namespace Mirthwood.Echoes
             new Shift("75ca474d-202c-4021-8599-ec422a9317e4", "Finnian", "Guard", "Ashmire evening watch",
                 19, 22, 247.6f, 1.98f, -234.86f),
             new Shift("a9348c12-d8e5-4055-97fd-aaf919900880", "Wolf", "Woodcutter", "Ashmire woodlot",
-                7, 15, 233.6f, 1.98f, -169.86f),
+                7, 15, 233.6f, 1.98f, -169.86f));
 
-            // Morwen Plains
+            Settlement("Morwen Plains",
             new Shift("0e2c84a3-ebda-441b-b852-f3a032b88938", "Morwen", "Remedy seller", "Morwen's shop",
-                9, 17, 410.04f, 0f, -87.63f, "Lonely Plains-Storefront Base-92574"),
+                9, 17, 410.04f, 0f, -87.63f, "Lonely Plains-Storefront Base-92574"));
 
-            // Crimson Farms
+            Settlement("Crimson Farms",
             new Shift("79f7ebea-9c04-4d0d-8a7b-88f1fd602714", "Sigrid", "Grower", "Crimson Field Farms",
                 6, 14, 637.09f, 0f, -86.76f),
             new Shift("87766da9-cbb4-4289-8bb6-def98bc08e96", "Arne", "Mill hand", "Crimson windmill",
                 8, 15, 669.76f, -0.01f, -78.53f),
             new Shift("7b9eff6c-741d-4bb4-8c1e-9676f66a41ea", "Jane", "Garden helper", "Crimson Field Farms",
-                10, 12, 627.97f, 0f, -80.88f),
+                10, 12, 627.97f, 0f, -80.88f));
 
-            // Winery
+            Settlement("Winery",
             new Shift("daff7a20-9636-46c8-b75a-8166f808a0b5", "Godfrey", "Grower", "Vinter's Vale vineyard",
                 6, 11, 271.2f, 0.01f, 40.69f),
             new Shift("27ecbc6e-5e07-494c-9102-ddb5292a03de", "Eloise", "Harvest sorter", "Vinter's Vale vineyard",
@@ -182,29 +206,30 @@ namespace Mirthwood.Echoes
             new Shift("4b5d6458-fc8b-4ddb-93ae-9742c0a03b66", "Bran", "Guard", "Winery east watch",
                 14, 19, 334.3f, 0.01f, 51.42f),
             new Shift("4b5d6458-fc8b-4ddb-93ae-9742c0a03b66", "Bran", "Guard", "Winery west watch",
-                19, 22, 247f, 0.01f, 47.29f),
+                19, 22, 247f, 0.01f, 47.29f));
 
-            // Mirthwood Hunter
+            Settlement("Mirthwood Hunter",
             new Shift("eb8008ec-11fd-4f4d-9ae2-0cfa59e747f2", "Richard", "Hunter", "Forest hunting ground",
                 6, 12, 76.27f, 0.01f, 94.11f),
             new Shift("eb8008ec-11fd-4f4d-9ae2-0cfa59e747f2", "Richard", "Hide preparer", "Hunter's Hut",
-                14, 16, 18f, 0f, 78f),
+                14, 16, 18f, 0f, 78f));
 
-            // Foothills NPC
+            Settlement("Foothills NPC",
             new Shift("812c2706-a95c-4ba9-a2fa-8690cdd4603e", "Baldwin", "Miner", "Foothills ore field",
-                7, 14, -56.54f, 0.03f, 233.37f),
+                7, 14, -56.54f, 0.03f, 233.37f));
 
-            // Foothills Hermit
+            Settlement("Foothills Hermit",
             new Shift("5d11bf7a-5231-4ae6-9d81-a520840bf476", "Hermy", "Woodcutter", "Hermit's Hut woodlot",
-                8, 14, -447.88f, 0.01f, 172.7f),
+                8, 14, -447.88f, 0.01f, 172.7f));
 
-            // Thieves' End
+            Settlement("Thieves' End",
             new Shift("3257765f-a2b5-492f-a38c-6d691c065qwe", "Isolda", "Provision keeper", "Thieves' End store",
                 12, 18, 503.23f, 4f, 123.3f, "Foothills-Storefront Base-961d7"),
             new Shift("8344e56d-74d7-4893-9d15-739eb647f0c3", "Cedric", "Supply runner", "Camp stores",
                 9, 11, 468.44f, 4.05f, 126.76f),
             new Shift("6c7e18d6-a6a0-43dc-b602-69ae34e96833", "Trea", "Camp errands", "Camp common area",
-                11, 12, 468.91f, 3.94f, 121.69f),
-        };
+                11, 12, 468.91f, 3.94f, 121.69f));
+            return shifts.ToArray();
+        }
     }
 }

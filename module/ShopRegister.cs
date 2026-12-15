@@ -23,6 +23,7 @@ namespace Mirthwood.Echoes
             internal Inventory Chest;
             internal Inventory Player;
             internal TradeMenuController Menu;
+            internal readonly ShopHours Hours = new ShopHours();
         }
 
         static Session current;
@@ -143,8 +144,10 @@ namespace Mirthwood.Echoes
         static void AfterOpen(Session __state)
         {
             if (__state == null || !TradeMenuController.IsOpen()) return;
+            current?.Hours.Close();
             current = __state;
             current.Menu = TradeMenuController.Instance;
+            current.Hours.Show(current.Menu, current.Id);
             current.Menu.StartCoroutine(Watch(current));
         }
 
@@ -196,13 +199,16 @@ namespace Mirthwood.Echoes
         [HarmonyPrefix, HarmonyPatch(typeof(TradeMenuController), "OnDisable")]
         static void Closed(TradeMenuController __instance)
         {
-            if (current?.Menu == __instance) current = null;
+            if (current == null || current.Menu != __instance) return;
+            current.Hours.Close();
+            current = null;
         }
 
         [HarmonyPrefix, HarmonyPatch(typeof(SaveMaster), nameof(SaveMaster.SyncLoad))]
         static void Loading()
         {
             if (current == null) return;
+            current.Hours.Close();
             current.Register = null;
             End(current.Menu);
         }

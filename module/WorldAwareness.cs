@@ -143,7 +143,9 @@ namespace Mirthwood.Echoes
 
         internal static JObject Capture(NPCController speaker, string interruptedActivity = null)
         {
-            if (!InteractionHooks.Compatible || !speaker || !speaker.isActiveAndEnabled || string.IsNullOrEmpty(speaker.CharacterInfo?.id)) return null;
+            if (!speaker || !speaker.gameObject.activeInHierarchy || string.IsNullOrEmpty(speaker.CharacterInfo?.id)) return null;
+            bool observe = InteractionHooks.Compatible && speaker.isActiveAndEnabled;
+            if (!observe && !ResidentSchedule.Solo) return null;
             string owner = Plugin.Owner(speaker);
             var current = Plugin.World();
             if (string.IsNullOrEmpty(owner) || current == null) return null;
@@ -153,6 +155,17 @@ namespace Mirthwood.Echoes
             {
                 ["world"] = world, ["day"] = world["day"].DeepClone(), ["owner"] = owner, ["nativeId"] = speaker.CharacterInfo.id
             };
+            try
+            {
+                if (ShopDirectory.Capture(speaker) is JObject directory) snapshot["townShops"] = directory;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Echoes could not verify local shop schedules. " + e.GetBaseException().Message);
+            }
+            // The schedule's assembly gate is independent of the observation hooks.
+            if (!observe) return snapshot["townShops"] == null ? null : snapshot;
+
             if (!string.IsNullOrWhiteSpace(interruptedActivity)) snapshot["interruptedActivity"] = interruptedActivity;
             try
             {
