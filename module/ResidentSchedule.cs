@@ -49,6 +49,7 @@ namespace Mirthwood.Echoes
             hooks.CreateClassProcessor(typeof(Meal)).Patch();
             hooks.CreateClassProcessor(typeof(Admission)).Patch();
             hooks.CreateClassProcessor(typeof(Arrival)).Patch();
+            hooks.CreateClassProcessor(typeof(LeisureWalk)).Patch();
             ShopRegister.Install(hooks);
             installed = true;
         }
@@ -60,10 +61,13 @@ namespace Mirthwood.Echoes
             !npc.DataContainer.data.InCombat && !(UnityEngine.Object)Quest.GetValue(npc) && !(UnityEngine.Object)Leader.GetValue(npc) &&
             !(bool)Combat.GetValue(npc) && !(bool)Locked.GetValue(npc) && !(bool)Fleeing.GetValue(npc);
 
+        const int SeedCommute = 90;
+
         static Shift Current(Shift[] jobs, int minute, int day)
         {
             foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) && WorkRoster.Active(s, minute)) return s;
-            foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) && (s.Start + 1440 - minute) % 1440 <= 20) return s;
+            foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) &&
+                (s.Start + 1440 - minute) % 1440 <= (s.RegisterId == WorkRoster.SeedMarket ? SeedCommute : 20)) return s;
             return null;
         }
 
@@ -131,6 +135,22 @@ namespace Mirthwood.Echoes
             }
         }
 
+        // Fluid resumes the current child even after the shift starts. Only a live
+        // relaxation walk owns this reservation. Leave meals and animations alone.
+        [HarmonyPatch(typeof(NavigateToBbTarget), "OnUpdate")]
+        static class LeisureWalk
+        {
+            static bool Prefix(string ___VarName, NavMeshAgent ____agent, Transform ____targetTransform, ref TaskStatus __result)
+            {
+                if (___VarName != "relaxLocation" || !____agent || !____targetTransform || !Solo || !DayNightCycle.Instance)
+                    return true;
+                var npc = ____agent.GetComponent<NPCController>();
+                if (!npc || !Ordinary(npc, out var duty) || !duty.HandOver(____agent, ____targetTransform)) return true;
+                __result = TaskStatus.Failure;
+                return false;
+            }
+        }
+
         sealed class Duty
         {
             readonly NPCController npc;
@@ -193,6 +213,39 @@ namespace Mirthwood.Echoes
                 walking = false;
             }
 
+            internal bool ProtectCommute => shifts.Any(s => s.RegisterId == WorkRoster.SeedMarket &&
+                WorkRoster.Scheduled(s, Today) && Minute >= s.Start - SeedCommute - 60 && Minute < s.End) &&
+                npc.HasAuthority && Safe(npc) && !(chat && chat.IsChatting);
+
+            bool SiteReady(Shift job)
+            {
+                if (!site && Time.time >= nextSiteCheck) {
+                    nextSiteCheck = Time.time + 5;
+                    site = Counter(job.RegisterId);
+                }
+                return site && site.isActiveAndEnabled;
+            }
+
+            internal bool HandOver(NavMeshAgent walker, Transform target)
+            {
+                if (agent != walker || !ProtectCommute || session != NativeCues.Session ||
+                    !agent.isActiveAndEnabled || !agent.isOnNavMesh || agent.pathPending || agent.isOnOffMeshLink ||
+                    (agent.hasPath && (agent.destination - target.position).sqrMagnitude > .25f) ||
+                    !npc.Blackboard.Generic.TryGetValue("relaxLocation", out var value) ||
+                    !(value is Reservable place) || !place || place.transform != target) return false;
+                var job = Current(shifts, Minute, Today);
+                if (job?.RegisterId != WorkRoster.SeedMarket || !SiteReady(job)) return false;
+
+                // Failure skips the native Release spot child. Consume its exact
+                // reservation once and start the ordinary route without a selector delay.
+                if (agent.hasPath) agent.ResetPath();
+                npc.Blackboard.Generic.Remove("relaxLocation");
+                Seat = null;
+                place.Release();
+                Tick();
+                return true;
+            }
+
             internal TaskStatus Tick()
             {
                 var id = npc.CharacterInfo?.id;
@@ -227,11 +280,7 @@ namespace Mirthwood.Echoes
                 if (job == null) return TaskStatus.Failure;
                 // Wait for the actual counter, including its native quest activation.
                 if (job.Serves) {
-                    if (!site && Time.time >= nextSiteCheck) {
-                        nextSiteCheck = Time.time + 5;
-                        site = Counter(job.RegisterId);
-                    }
-                    if (!site || !site.isActiveAndEnabled) {
+                    if (!SiteReady(job)) {
                         Release();
                         arrived = false;
                         return TaskStatus.Failure;
@@ -316,7 +365,7 @@ namespace Mirthwood.Echoes
                 agent.isStopped = false;
                 destination = hit.position;
                 walking = true;
-                deadline = Time.time + 60;
+                deadline = Time.time + (job.RegisterId == WorkRoster.SeedMarket ? 90 : 60);
                 return TaskStatus.Continue;
             }
 
@@ -355,14 +404,19 @@ namespace Mirthwood.Echoes
                 yield return AccessTools.Method(Npc, "<GetRelaxTree>b__198_0");
             }
 
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodBase original)
             {
                 foreach (var code in instructions) {
                     if (!code.Calls(AccessTools.Method(typeof(Reservable), "Reserve"))) { yield return code; continue; }
                     yield return new CodeInstruction(OpCodes.Ldarg_0);
-                    yield return CodeInstruction.Call(typeof(Admission), nameof(Reserve));
+                    yield return CodeInstruction.Call(typeof(Admission),
+                        original.Name == "<GetRelaxTree>b__198_0" ? nameof(ReserveLeisure) : nameof(Reserve));
                 }
             }
+
+            // Both seed sellers have a one-hour native relaxation period.
+            static bool ReserveLeisure(Reservable place, NPCController npc) =>
+                !(Solo && DayNightCycle.Instance && Ordinary(npc, out var duty) && duty.ProtectCommute) && Reserve(place, npc);
 
             static bool Reserve(Reservable place, NPCController npc)
             {
