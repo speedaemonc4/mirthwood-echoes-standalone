@@ -156,7 +156,7 @@ def check(root, model):
             assert hashlib.sha256((game / entry["path"]).read_bytes()).hexdigest().upper() == entry["sha256"]
         api("/api/providers/ploofy", {"defaultModel": "swift", "apiKey": "fixture-only"}, "PUT", 204)
         endpoint = f"http://127.0.0.1:{model.server_port}/v1/chat/completions"
-        api("/api/providers/openai_compatible", dict(defaultModel="test", memory="recap", endpoint=endpoint, apiKey="loopback-only"), "PUT", 204)
+        api("/api/providers/openai_compatible", dict(defaultModel="test", memory="journal", endpoint=endpoint, apiKey="loopback-only"), "PUT", 204)
         assert not api("/api/control/runtime")["needsProvider"]
         api("/api/control/game", {})
         assert child.stdout.readline().strip() == "intercepted"
@@ -217,14 +217,22 @@ def check(root, model):
                        card="Small Talk", cue="Greet the player.")
         assert api("/api/dialogue/address", address)["line"] == "Good morning."
         check_recall(world, say, a, twin)
-        # Inspect actual outgoing private, group, quest and passing dialogue, including background recap traffic.
+        # Exercise a non-dialogue request even if no asynchronous recap ran.
+        story = api(f"/api/saves/{campaign}/characters/{a}/backstory", {})
+        assert story["model"] == "journal"
+        heading = "Everyday background in the Free Lands"
+        details = ("no central government or armies", "little protection from monsters and predators",
+                   "Anya", "Irondelve", "Ashmire", "Kelsyr")
         for call in Model.calls:
             system, user = call["messages"]
-            expected = 0 if call["model"] == "recap" else 1
-            assert system["content"].count("no central government or armies") == expected
-            assert system["content"].count("little protection from monsters and predators") == expected
-            assert "Everyday background in the Free Lands" not in user["content"]
-        print("PASS resident world background in outgoing dialogue")
+            expected = 0 if call["model"] == "journal" else 1
+            assert system["content"].count(heading) == expected
+            assert heading not in user["content"]
+            if expected:
+                background, separator, instructions = system["content"].partition("\n\n")
+                assert separator and instructions and background.startswith(heading)
+                assert all(detail in background for detail in details)
+        print("PASS shared world background in dialogue only, excluded from journal")
         assert slot.read_bytes() == original
         print("PASS save import, oversized slot ignored, dialogue replay, group recipient and malformed speech")
         plugin = game / "BepInEx/plugins/MirthwoodEchoes/Mirthwood.Echoes.dll"
