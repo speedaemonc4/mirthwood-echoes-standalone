@@ -157,7 +157,7 @@ namespace Mirthwood.Echoes
             };
             try
             {
-                if (ShopDirectory.Capture(speaker) is JObject directory) snapshot["townShops"] = directory;
+                if (ShopDirectory.Capture(speaker, (int)world["day"]) is JObject directory) snapshot["townShops"] = directory;
             }
             catch (Exception e)
             {

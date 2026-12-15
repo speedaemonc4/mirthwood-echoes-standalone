@@ -8,14 +8,14 @@ namespace Mirthwood.Echoes
     // Posted shifts are local knowledge. Only the register can decide attendance.
     internal static class ShopDirectory
     {
-        internal static JObject Capture(NPCController speaker)
+        internal static JObject Capture(NPCController speaker, int day)
         {
-            if (!ResidentSchedule.Solo) return null;
+            if (!ResidentSchedule.Solo || day < 0) return null;
             string id = speaker.CharacterInfo.id;
             string town = WorkRoster.Town(id);
             if (town == null || !WorkRoster.Shifts.Any(s =>
                 s.ResidentId == id && s.Name == speaker.CharacterInfo.name?.Trim())) return null;
-            var shops = ResidentSchedule.LocalShops(town).ToArray();
+            var shops = ResidentSchedule.LocalShops(town, day).ToArray();
             if (shops.Length == 0 || shops.Length > 7) return null;
 
             var residents = UnityEngine.Object.FindObjectsOfType<NPCController>()

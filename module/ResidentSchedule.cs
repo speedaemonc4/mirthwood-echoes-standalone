@@ -53,16 +53,17 @@ namespace Mirthwood.Echoes
             installed = true;
         }
 
+        static int Today => Mathf.FloorToInt(DayNightCycle.Instance.Now);
         static int Minute => Mathf.Clamp(Mathf.FloorToInt(DayNightCycle.Instance.timeOfDay * 1440f + .0001f), 0, 1439);
         static Vector3 Point(Shift s) => new Vector3(s.X, s.Y, s.Z);
         static bool Safe(NPCController npc) => npc && npc.gameObject.activeInHierarchy && !npc.IsDead && !npc.IsDying &&
             !npc.DataContainer.data.InCombat && !(UnityEngine.Object)Quest.GetValue(npc) && !(UnityEngine.Object)Leader.GetValue(npc) &&
             !(bool)Combat.GetValue(npc) && !(bool)Locked.GetValue(npc) && !(bool)Fleeing.GetValue(npc);
 
-        internal static Shift Current(Shift[] jobs, int minute)
+        static Shift Current(Shift[] jobs, int minute, int day)
         {
-            foreach (var s in jobs) if (WorkRoster.Active(s, minute)) return s;
-            foreach (var s in jobs) if ((s.Start + 1440 - minute) % 1440 <= 20) return s;
+            foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) && WorkRoster.Active(s, minute)) return s;
+            foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) && (s.Start + 1440 - minute) % 1440 <= 20) return s;
             return null;
         }
 
@@ -101,7 +102,7 @@ namespace Mirthwood.Echoes
                 if (!Duties.TryGetValue(npc, out var duty)) return stock;
                 // Preserve the native branch for a replacement or a switch to co-op.
                 return new BehaviorTreeBuilder(npc.gameObject).Sequence("Unscheduled work")
-                    .Condition(() => !Solo || !duty.Enrolled || duty.NativeWork)
+                    .Condition(() => !Solo || !duty.ScheduledToday || duty.NativeWork)
                     .Splice(stock).End().Build();
             }
 
@@ -136,7 +137,9 @@ namespace Mirthwood.Echoes
             readonly Vitals vitals;
             Shift[] shifts;
             internal bool Enrolled => shifts != null && Id == npc.CharacterInfo?.id;
-            internal bool OnDuty => Current(shifts, Minute) != null;
+            internal bool ScheduledToday => Enrolled && DayNightCycle.Instance &&
+                shifts.Any(s => WorkRoster.Scheduled(s, Today));
+            internal bool OnDuty => Current(shifts, Minute, Today) != null;
             internal bool NativeWork => current != null && !current.Serves && WorkRoster.Active(current, Minute) &&
                 Productive.Contains(current.Role);
             internal Reservable Seat;
@@ -152,6 +155,7 @@ namespace Mirthwood.Echoes
             Shift current;
             string session;
             internal Shift Assignment => arrived && session == NativeCues.Session && agent &&
+                (current?.RegisterId != WorkRoster.SeedMarket || day == Today) &&
                 agent.isActiveAndEnabled && agent.isOnNavMesh && !agent.pathPending && !agent.hasPath ? current : null;
             bool arrived;
             int day;
@@ -204,9 +208,9 @@ namespace Mirthwood.Echoes
                     if (id != null) Jobs.TryGetValue(id, out shifts);
                 }
                 if (!Enrolled) return TaskStatus.Failure;
-                if (chat && chat.IsChatting) return TaskStatus.Continue;
-                var job = Current(shifts, Minute);
-                int today = Mathf.FloorToInt(DayNightCycle.Instance.Now);
+                int today = Today;
+                var job = Current(shifts, Minute, today);
+                if (chat && chat.IsChatting && ScheduledToday) return TaskStatus.Continue;
                 if (session != NativeCues.Session || current != job || day != today) {
                     if (session == NativeCues.Session) Release();
                     else { RestoreDistance(); walking = false; }
@@ -280,7 +284,7 @@ namespace Mirthwood.Echoes
                         next = Time.time + .5f;
                         var customer = site.transform.position;
                         // The seed stall is approached from the west, beside the table.
-                        if (job.RegisterId == "Brightoak-Storefront Seeds Variant-3f3ab") customer.x -= 1.19f;
+                        if (job.RegisterId == WorkRoster.SeedMarket) customer.x -= 1.19f;
                         GroupGathering.Face(npc, customer);
                         return TaskStatus.Continue;
                     }
@@ -532,8 +536,10 @@ namespace Mirthwood.Echoes
             return string.Join(", ", ranges);
         }
 
-        internal static IEnumerable<Shift[]> LocalShops(string town) =>
-            Shops.Values.Where(shifts => shifts[0].Town == town);
+        internal static IEnumerable<Shift[]> LocalShops(string town, int day) =>
+            Shops.Values.Where(shifts => shifts[0].Town == town)
+                .Select(shifts => shifts.Where(s => WorkRoster.Scheduled(s, day)).ToArray())
+                .Where(shifts => shifts.Length != 0);
 
         internal static string PostedHours(string id) =>
             Shops.TryGetValue(id, out var shifts) ? Hours(shifts) : null;
@@ -545,10 +551,10 @@ namespace Mirthwood.Echoes
             if (!Solo || registerId == null || !Shops.TryGetValue(registerId, out var shifts)) return false;
             string status = "Closed";
             if (DayNightCycle.Instance && SaveMaster.IsSlotLoaded()) {
-                int minute = Minute;
+                int minute = Minute, day = Today;
                 NPCController[] residents = null;
                 foreach (var s in shifts) {
-                    if (!WorkRoster.Active(s, minute)) continue;
+                    if (!WorkRoster.Scheduled(s, day) || !WorkRoster.Active(s, minute)) continue;
                     status = "No one serving";
                     if (residents == null) residents = UnityEngine.Object.FindObjectsOfType<NPCController>();
                     if (!Serving(s, counterPosition, residents)) continue;

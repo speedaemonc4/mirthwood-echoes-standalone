@@ -31,6 +31,18 @@ namespace Mirthwood.Echoes
             }
         }
 
+        internal const string SeedMarket = "Brightoak-Storefront Seeds Variant-3f3ab";
+
+        // The native absolute day starts at zero and continues across seasons and years.
+        internal static bool Scheduled(Shift shift, int day)
+        {
+            if (shift.RegisterId != SeedMarket) return true;
+            if (day < 0) return false;
+            return shift.ResidentId == (day % 7 < 3
+                ? "8344e56d-74d7-4893-9d15-739eb647f0b2"  // Kimberley
+                : "8e0e32ff-4c3f-4c75-af76-72a763a6f6ba"); // Averil
+        }
+
         internal static bool Active(Shift shift, int minute)
         {
             if (minute < 0 || minute >= 1440) return false;
