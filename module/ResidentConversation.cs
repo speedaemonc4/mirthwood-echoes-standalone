@@ -46,8 +46,9 @@ namespace Mirthwood.Echoes
         ResidentExchange turn;
         UnityWebRequest request;
         float deadline, requestAt, showAt;
-        string words, topic, markup;
-        bool revealing;
+        string words, topic;
+        NativeSpeechCapture.Display reveal;
+        JoinReservation reservation;
 
         ResidentSession(ResidentExchange first)
         {
@@ -79,7 +80,7 @@ namespace Mirthwood.Echoes
         internal static bool TryStart(ResidentExchange first)
         {
             if(current != null || first == null || Time.unscaledTime < availableAt || !Gameplay ||
-                !Allowed() || Plugin.World() == null) return false;
+                !NativeSpeechCapture.TracksBoards || !Allowed() || Plugin.World() == null) return false;
             var pair = new ResidentSession(first);
             if(!pair.Valid || pair.speaker.Id == pair.listener.Id || pair.speaker.Speaking ||
                 pair.listener.Speaking || !pair.Together()) return false;
@@ -99,13 +100,44 @@ namespace Mirthwood.Echoes
         }
 
         internal static bool CanJoin(NPCController npc) => Partner(npc) && current.history.Count > 0 &&
-            !current.revealing && current.Valid;
+            current.reveal == null && current.Valid;
+
+        // Let identity lookup and UI preparation finish without spending the next
+        // native turn. A stale coroutine cannot release a newer pair's reservation.
+        sealed class JoinReservation : IDisposable
+        {
+            readonly ResidentSession pair;
+            readonly float started = Time.unscaledTime;
+            internal readonly NPCController Selected;
+            internal bool Expired => Time.unscaledTime - started >= 12f;
+
+            internal JoinReservation(ResidentSession pair, NPCController selected)
+            {
+                this.pair = pair;
+                Selected = selected;
+            }
+
+            public void Dispose()
+            {
+                if(pair.reservation != this) return;
+                pair.reservation = null;
+                // Only the board wait pauses. The HTTP request keeps its own timeout.
+                if(pair.words != null) pair.deadline += Time.unscaledTime - started;
+            }
+        }
+
+        internal static IDisposable ReserveJoin(NPCController npc)
+        {
+            if(!Gameplay || !CanJoin(npc) || current.reservation != null || !current.Together()) return null;
+            return current.reservation = new JoinReservation(current,npc);
+        }
 
         internal static bool TryJoin(NPCController npc, out NPCController partner, out JArray transcript)
         {
             partner = null;
             transcript = null;
-            if(!Gameplay || !CanJoin(npc) || !current.Together()) return false;
+            if(!Gameplay || !CanJoin(npc) || current.reservation == null || current.reservation.Expired ||
+                current.reservation.Selected != npc || !current.Together()) return false;
             partner = Partner(npc);
             transcript = (JArray)current.history.DeepClone();
             Close();
@@ -124,7 +156,8 @@ namespace Mirthwood.Echoes
             if(pair == null) return;
             current = null;
             availableAt = Time.unscaledTime + (failed ? 30f : 2f);
-            pair.DisposeRequest();
+            try { pair.reveal?.Cancel(); }
+            finally { pair.DisposeRequest(); }
         }
 
         void DisposeRequest()
@@ -142,6 +175,11 @@ namespace Mirthwood.Echoes
             try
             {
                 if(!Gameplay || !current.Valid) { Close(); return; }
+                if(current.reservation != null)
+                {
+                    if(!current.reservation.Expired) return;
+                    current.reservation.Dispose();
+                }
                 current.Advance();
             }
             catch(Exception error)
@@ -176,7 +214,7 @@ namespace Mirthwood.Echoes
                 id = Guid.NewGuid().ToString(), session,
                 target = new { world, owner = speaker.Owner, nativeId = speaker.Id },
                 listener = new { owner = listener.Owner, nativeId = listener.Id },
-                topic = turn.Topic, category = turn.Category, worldAwareness = awareness,
+                topic = turn.Topic, spokenCards = turn.SpokenCards, category = turn.Category, worldAwareness = awareness,
                 history = history.Select(line => new { nativeId = (string)line["nativeId"], words = (string)line["text"] })
             });
             request.timeout = 20;
@@ -187,7 +225,7 @@ namespace Mirthwood.Echoes
         void Advance()
         {
             float now = Time.unscaledTime;
-            if(revealing) { CheckDisplay(now); return; }
+            if(reveal != null) { CheckDisplay(now); return; }
             if(words == null)
             {
                 if(request == null)
@@ -195,8 +233,11 @@ namespace Mirthwood.Echoes
                     if(now >= requestAt) Begin();
                     return;
                 }
-                if(now >= deadline) { Close(true); return; }
-                if(!request.isDone) return;
+                if(!request.isDone)
+                {
+                    if(now >= deadline) Close(true);
+                    return;
+                }
                 if(request.responseCode != 200) { Close(true); return; }
                 var reply = JObject.Parse(request.downloadHandler.text);
                 DisposeRequest();
@@ -209,38 +250,36 @@ namespace Mirthwood.Echoes
             if(now > deadline) { Close(); return; }
             if(now < showAt || speaker.Speaking || listener.Speaking) return;
             if(!Together()) { Close(); return; }
-            markup = Markup(words);
-            revealing = true;
+            reveal = new NativeSpeechCapture.Display();
             deadline = now + 2f;
             // This native display is also the only entry into the nearest-speaker audio queue.
-            speaker.Board.ShowOverheadText(markup,null);
+            speaker.Board.ShowOverheadText(Markup(words),reveal.Finished);
         }
 
         void CheckDisplay(float now)
         {
             var label = speaker.Board.OverheadText;
-            if(now > deadline || !speaker.Speaking || label.text != markup) { Close(); return; }
-            if(!label.canvas || !label.canvas.isActiveAndEnabled || label.canvasRenderer.cull ||
-                label.canvasRenderer.GetInheritedAlpha() <= 0 || label.color.a <= 0 ||
-                label.textInfo.characterCount == 0 || label.maxVisibleCharacters <= 0 || label.havePropertiesChanged) return;
-            var camera = Camera.main;
-            if(!camera) { Close(); return; }
-            var point = camera.WorldToViewportPoint(label.transform.position);
-            if(point.z <= 0 || point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) return;
+            if(now > deadline || !reveal.Current() || !Together()) { Close(); return; }
+            if(!reveal.Visible() || label.textInfo.characterCount == 0 || label.havePropertiesChanged) return;
 
             // Consume exactly once after the visible handoff. Never retry a rejected or partial effect.
             var delivered = turn;
             turn = null;
             var next = delivered.Deliver(topic);
-            if(!delivered.Delivered || next == null) { Close(); return; }
+            if(!delivered.Delivered && topic != "None") { Close(); return; }
+            // A gesture can finish its stock fade silently. A delivered final line
+            // remains eligible for normal playback after this session ends.
+            if(topic == "None") reveal.Retired = true;
+            reveal.PendingBoard = null;
+            reveal = null;
+            if(next == null) { Close(); return; }
             history.Add(JObject.FromObject(new {
                 owner = speaker.Owner, nativeId = speaker.Id, name = speaker.Npc.CharacterInfo.name, topic, text = words
             }));
             if(history.Count > 8) history.RemoveAt(0);
             requestAt = now + .85f;
             showAt = now + Mathf.Clamp(1.1f + words.Length / 15f,2.5f,9f);
-            words = topic = markup = null;
-            revealing = false;
+            words = topic = null;
             var prior = speaker;
             speaker = listener;
             listener = prior;

@@ -18,7 +18,7 @@ namespace Mirthwood.Echoes
     // Track native display events, never card selections, dialogue assets or the Echoes editor.
     internal static class NativeSpeechCapture
     {
-        sealed class Display
+        internal sealed class Display
         {
             internal TextMeshProUGUI Label;
             internal Character Speaker;
@@ -27,6 +27,18 @@ namespace Mirthwood.Echoes
             internal Func<bool> Revealed;
             internal bool Offered, Retired;
             internal int Frame = Time.frameCount;
+            internal CanvasGroup PendingBoard;
+
+            // The native completion delegate identifies this show even when a later
+            // bark reuses the same label, speaker and exact words.
+            internal void Finished() => Retired = true;
+
+            internal void Cancel()
+            {
+                if(Retired || !PendingBoard) return;
+                Retired = true;
+                if(Label && Label.text == Source) PendingBoard.gameObject.SetActive(false);
+            }
 
             internal bool Current() => !Retired && Label && Label.isActiveAndEnabled &&
                 (ReferenceEquals(Speaker,null) || Speaker) && Label.text == Source;
@@ -36,10 +48,12 @@ namespace Mirthwood.Echoes
 
         static readonly List<Display> active = new List<Display>();
         static readonly Vector3[] corners = new Vector3[4];
+        internal static bool TracksBoards { get; private set; }
 
         internal static void Install(Harmony harmony)
         {
             harmony.CreateClassProcessor(typeof(Overhead)).Patch();
+            TracksBoards = true;
             harmony.CreateClassProcessor(typeof(SleepStatus)).Patch();
             harmony.CreateClassProcessor(typeof(Portrait)).Patch();
             harmony.CreateClassProcessor(typeof(Subtitle)).Patch();
@@ -57,24 +71,33 @@ namespace Mirthwood.Echoes
                 if(display.Label == label) display.Retired = true;
         }
 
-        static void Track(TextMeshProUGUI label, Character speaker, Transform anchor = null, Func<bool> revealed = null)
+        static void Track(TextMeshProUGUI label, Character speaker, Transform anchor = null,
+            Func<bool> revealed = null, Display occurrence = null)
         {
             if(!label) return;
             // Reusing the same label for identical words is a new occurrence.
             Retire(label);
             if(string.IsNullOrWhiteSpace(label.text)) return;
-            active.Add(new Display { Label = label, Speaker = speaker, Anchor = anchor,
-                Source = label.text, Revealed = revealed });
+            var display = occurrence ?? new Display();
+            display.Label = label;
+            display.Speaker = speaker;
+            display.Anchor = anchor;
+            display.Source = label.text;
+            display.Revealed = revealed;
+            active.Add(display);
         }
 
         [HarmonyPatch(typeof(OverheadUIController), "ShowOverheadText", new[] { typeof(string), typeof(Action) })]
         static class Overhead
         {
-            static void Postfix(OverheadUIController __instance, CharacterBase ___character)
+            static void Postfix(OverheadUIController __instance, CharacterBase ___character,
+                Action __1, CanvasGroup ___overheadTextCanvasGroup)
             {
                 var speaker = ___character as Character;
                 if(!speaker) speaker = __instance.GetComponentInParent<Character>();
-                Track(__instance.OverheadText, speaker, __instance.transform);
+                var resident = __1?.Target as Display;
+                if(resident != null) resident.PendingBoard = ___overheadTextCanvasGroup;
+                Track(__instance.OverheadText, speaker, __instance.transform, occurrence: resident);
             }
         }
 
@@ -167,6 +190,7 @@ namespace Mirthwood.Echoes
             {
                 var display = active[i];
                 if(display.Frame == Time.frameCount) continue;
+                if(!ReferenceEquals(display.PendingBoard,null)) continue;
                 if(!display.Current()) { display.Retired = true; continue; }
                 if(!display.Visible())
                 {
