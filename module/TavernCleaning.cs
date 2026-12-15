@@ -20,6 +20,8 @@ namespace Mirthwood.Echoes
             readonly string name;
             readonly Vector3 pivot;
             internal readonly int Side;
+            // Keep the full sweep within the measured reach on high positive-Z edges.
+            internal float ReachX => Side < 0 ? .38f : .4f;
             internal WeakReference<Visit> Owner;
 
             internal Table(string name, float x, float y, float z, int side = 1)
@@ -42,6 +44,8 @@ namespace Mirthwood.Echoes
 
         // Steam 1.2.9 main-room top pivots. Side selects the surveyed north (+1)
         // or south (-1) edge, away from chair ends and stair teleports.
+        // The low north approaches to Crossroads 2791 and Ashmire 486/760
+        // fail during the stroke. Their far edges lack safe body clearance.
         static readonly Dictionary<string, Table[]> Rooms = new Dictionary<string, Table[]> {
             ["Brightoak-Storefront Inn Variant-13639"] = new[] {
                 new Table("tableRoundTop", -169.415f, 1.137f, -105.887f, -1),
@@ -54,7 +58,6 @@ namespace Mirthwood.Echoes
                 new Table("tableButcher", -144.087f, .846f, -143.372f, -1)
             },
             ["Lonely Plains-Storefront Inn Variant (2)-fb9fc"] = new[] {
-                new Table("tableRoundTop3", 517.041f, 4.031f, -136.235f),
                 new Table("tableSquare1 (1)", 515.106f, 3.955f, -137.336f, -1),
                 new Table("tableIsoTop", 518.710f, 4.179f, -139.471f)
             },
@@ -63,8 +66,6 @@ namespace Mirthwood.Echoes
                 new Table("tableRoundTop", 952.872f, 5.257f, 146.890f)
             },
             ["Ashmire-Storefront Inn Variant (2)-e3108"] = new[] {
-                new Table("tableSquare1 (1)", 208.643f, 2.755f, -232.072f),
-                new Table("tableRoundTop3", 215.111f, 2.831f, -231.745f),
                 new Table("tableSquare1", 214.044f, 2.755f, -233.053f, -1),
                 new Table("tableIsoTop", 216.780f, 2.979f, -234.981f)
             }
@@ -75,7 +76,7 @@ namespace Mirthwood.Echoes
             internal string Session;
             internal Shift Job;
             internal int Cursor;
-            internal float Next, Lease, Deadline, Settle, WipeStart, Stop;
+            internal float Next, Lease, Deadline, Settle, Stop;
             internal Table Table;
             internal BoxCollider Top;
             internal NavMeshAgent Agent;
@@ -141,7 +142,7 @@ namespace Mirthwood.Echoes
                 var target = new Vector3(box.center.x + offset, home.y, edge + table.Side * .55f);
                 if (!NavMesh.SamplePosition(target, out var sample, .16f, filter)) continue;
                 var stand = sample.position;
-                var contact = new Vector3(stand.x + (offset > 0 ? -.4f : .4f), box.max.y - .04f,
+                var contact = new Vector3(stand.x + (offset > 0 ? -table.ReachX : table.ReachX), box.max.y - .04f,
                     edge - table.Side * .015f);
                 contact = top.ClosestPoint(contact);
                 if (!Reach(stand, contact) || !SpeakerPerception.SameInterior(home, stand) ||
@@ -255,19 +256,16 @@ namespace Mirthwood.Echoes
             if (!v.Wiping) {
                 if (Time.time < v.Settle || agent.velocity.sqrMagnitude > .0025f) return true;
                 // Align the short stroke to the actual planted feet, then keep it fixed.
-                v.Contact.x = feet.x + (v.Contact.x < feet.x ? -.4f : .4f);
+                v.Contact.x = feet.x + (v.Contact.x < feet.x ? -v.Table.ReachX : v.Table.ReachX);
                 v.Contact = v.Top.ClosestPoint(v.Contact);
                 if (!ReturnPath(feet, v.Home, agent)) return false;
                 v.Planted = feet;
-                v.WipeStart = Time.time;
                 v.Wiping = true;
             }
             if ((feet - v.Planted).sqrMagnitude > .0025f || !Reach(feet, v.Contact) ||
                 !Free(npc, agent, v.Top, feet, v.Contact)) return false;
-            if (TavernWipe.Tick(npc, v.Contact)) return true;
-            // The motion also returns false on rejection. Only a full stroke
-            // and return (three scaled seconds) can lead straight to another table.
-            if (Time.time - v.WipeStart < 3f || v.Second) return false;
+            if (TavernWipe.Tick(npc, v.Contact, out bool completed)) return true;
+            if (!completed || v.Second) return false;
 
             var previous = v.Table;
             Release(v);
