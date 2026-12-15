@@ -156,7 +156,7 @@ def check(root, model):
             assert hashlib.sha256((game / entry["path"]).read_bytes()).hexdigest().upper() == entry["sha256"]
         api("/api/providers/ploofy", {"defaultModel": "swift", "apiKey": "fixture-only"}, "PUT", 204)
         endpoint = f"http://127.0.0.1:{model.server_port}/v1/chat/completions"
-        api("/api/providers/openai_compatible", dict(defaultModel="test", endpoint=endpoint, apiKey="loopback-only"), "PUT", 204)
+        api("/api/providers/openai_compatible", dict(defaultModel="test", memory="recap", endpoint=endpoint, apiKey="loopback-only"), "PUT", 204)
         assert not api("/api/control/runtime")["needsProvider"]
         api("/api/control/game", {})
         assert child.stdout.readline().strip() == "intercepted"
@@ -212,7 +212,19 @@ def check(root, model):
         Model.samples["group speaker"] = json.dumps(dict(words="Hello there.", to=twin, ownTopic="Small Talk", farewell="x"*1205))
         result = api("/api/dialogue/group", group)
         assert result["to"] == twin and result["words"] == "Hello there." and result["farewell"] == ""
+        Model.samples["passing speaker"] = "Good morning."
+        address = dict(id=str(uuid.uuid4()), target=dict(world=world, owner="East-NPC", nativeId="twin"),
+                       card="Small Talk", cue="Greet the player.")
+        assert api("/api/dialogue/address", address)["line"] == "Good morning."
         check_recall(world, say, a, twin)
+        # Inspect actual outgoing private, group, quest and passing dialogue, including background recap traffic.
+        for call in Model.calls:
+            system, user = call["messages"]
+            expected = 0 if call["model"] == "recap" else 1
+            assert system["content"].count("no central government or armies") == expected
+            assert system["content"].count("little protection from monsters and predators") == expected
+            assert "Everyday background in the Free Lands" not in user["content"]
+        print("PASS resident world background in outgoing dialogue")
         assert slot.read_bytes() == original
         print("PASS save import, oversized slot ignored, dialogue replay, group recipient and malformed speech")
         plugin = game / "BepInEx/plugins/MirthwoodEchoes/Mirthwood.Echoes.dll"

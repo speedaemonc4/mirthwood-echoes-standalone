@@ -87,8 +87,15 @@ public sealed class Providers(Database db,IDataProtectionProvider protection,Htt
     }
     public static string Resolve(Profile p,string purpose)=>purpose switch {
         "conversation" when p.Conversation.Length>0=>p.Conversation,"memory" when p.Memory.Length>0=>p.Memory,_=>p.DefaultModel};
+    const string WorldBackground = """
+        Everyday background in the Free Lands. Verified events and your own circumstances take precedence.
+        Some newcomers fled war on the Continent across the sea. Towns stood here before they came, among older ruins. The Free Lands have no central government or armies today. Towns can cooperate and have local authorities and guards. Even near home, people have little protection from monsters and predators like wolves. Bandits can cut off roads. Neighbours rely on each other.
+        Speak naturally in your own voice. Use only what fits your experience, trade and surroundings, and only when relevant. Treat rumours as hearsay. Leave unknowns open. Don't invent incidents or officials, give away secrets or recite lore.
+        """;
+
     public async Task<string> Generate(Options options, string system,string player,Func<string,Task> emit,CancellationToken ct,string purpose="conversation",bool residentOpener=false,DialogueDispatch? dispatch=null)
     {
+        if(purpose=="conversation") system=WorldBackground+"\n"+system;
         var provider=Find(options.Provider);
         var p=await Get(provider.Id);
         var model=Resolve(p,purpose);
