@@ -46,8 +46,16 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable, IAsyncDisposable
     // At most one speculative clip, never a backlog of guessed branches.
     readonly object pendingLock = new();
     (string Voice,string Line,Task<SpokenPart?> Clip,long Until)? pending;
+    // A clipped "Ah..." can sound like a squeak in isolation. Give the voice the
+    // next words, keeping every caption and word cue at its original offset.
+    static string SpeechPauses(string text) => Regex.Replace(text,
+        @"\b(ah+|oh+|ooh+|uh+|um+|eh+|hm+|mm+|huh)(\.{3,}|…)(?=[ \t]*\p{L})",
+        m=>m.Groups[1].Value + ",".PadRight(m.Groups[2].Length),
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     internal void Prepare(string voice,string text,CancellationToken ct)
     {
+        text=SpeechPauses(text);
         var first=Sections(text).FirstOrDefault();
         if(voice.Length==0 || first.Action || first.End-first.Start is < 2 or > 180 || voice.Length>32 || ct.IsCancellationRequested)return;
         var line=text[first.Start..first.End];
@@ -73,7 +81,7 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable, IAsyncDisposable
 
     internal async Task Stream(JsonObject input,Func<SpokenPart,Task> send,CancellationToken ct)
     {
-        string voice=input.Required("voice",32), text=input.Required("text",1200);
+        string voice=input.Required("voice",32), text=SpeechPauses(input.Required("text",1200));
         if(voice!="narrator"&&!cast.Roster().Any(v=>v.Id==voice))throw new UserError("Unknown cast voice.");
         if(!(await cast.Settings()).Enabled)throw new UserError("Voice playback is off.",409);
 #if !ECHOES_STANDALONE

@@ -6,6 +6,17 @@ using System.Text.Json.Nodes;
 
 if(args is ["--swift-offline"]){
     static void Check(bool ok){if(!ok)throw new Exception("Swift Talk invariant failed.");}
+    var pauses=typeof(PocketSpeech).GetMethod("SpeechPauses",BindingFlags.Static|BindingFlags.NonPublic);
+    var sections=typeof(PocketSpeech).GetMethod("Sections",BindingFlags.Static|BindingFlags.NonPublic);
+    string Spoken(string line)=>(string)pauses.Invoke(null,new object[]{line});
+    var farrah="Ah...elegance is so tiring.";
+    var spoken=Spoken(farrah);
+    Check(spoken=="Ah,  elegance is so tiring." && spoken.Length==farrah.Length);
+    var spans=(List<(int,int,bool)>)sections.Invoke(null,new object[]{spoken});
+    Check(spans.Count==1 && spans[0]==(0,farrah.Length,false));
+    Check(Spoken("Hmm… yes. Oh... really?")=="Hmm, yes. Oh,   really?");
+    foreach(var line in new[]{"Ah...", "Ah... *she yawns* Yes.", "Ah...\nWait.", "Quiet? Yes.", "I love Cir...but I don't miss the cold."})
+        Check(Spoken(line)==line);
     foreach(var sample in new[]{("small_talk","Small Talk"),("DEEP","Deep"),("OtherInteraction","None"),("Unknown","Small Talk"),("","Small Talk"),("Rumors","Small Talk")})
         Check(TalkTopics.ResolveSwift(sample.Item1,"Hello there.")==sample.Item2);
     Check(TalkTopics.ResolveSwift(null,"*I wave.*")=="None");
