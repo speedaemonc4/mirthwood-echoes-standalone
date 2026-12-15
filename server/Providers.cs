@@ -98,12 +98,13 @@ public sealed class Providers(Database db,IDataProtectionProvider protection,Htt
         Speak naturally. Usually leave this unsaid. When relevant, draw on a detail you might know through home, trade or experience. Home details are possible familiarity, never personal memories. For other places use evidence you have, attributing what you heard or recall to its source. Admit uncertainty. Don't invent events or officials, reveal secrets, lecture or repeat lore.
         """;
 
-    public async Task<string> Generate(Options options, string system,string player,Func<string,Task> emit,CancellationToken ct,string purpose="conversation",bool residentOpener=false,DialogueDispatch? dispatch=null)
+    public async Task<string> Generate(Options options, string system,string player,Func<string,Task> emit,CancellationToken ct,string purpose="conversation",bool residentOpener=false,DialogueDispatch? dispatch=null,Func<string>? swiftPrompt=null)
     {
-        if(purpose=="conversation") system=WorldBackground+"\n\n"+system;
         var provider=Find(options.Provider);
         var p=await Get(provider.Id);
         var model=Resolve(p,purpose);
+        if(provider.Id=="ploofy" && model=="swift" && swiftPrompt!=null)system=swiftPrompt();
+        if(purpose=="conversation")system=WorldBackground+"\n\n"+system;
         if(model=="") throw new UserError("Set a default or "+purpose+" model in LLM Provider / Models.",409);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(75));

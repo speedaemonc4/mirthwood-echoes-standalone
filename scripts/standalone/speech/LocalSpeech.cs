@@ -61,24 +61,38 @@ internal sealed class LocalSpeech : IDisposable
 
     public Task<byte[]> Render(string line, float[] reference, CancellationToken ct) => Task.Run(() =>
     {
-        var options = new OfflineTtsGenerationConfig
-        {
-            ReferenceAudio = reference,
-            ReferenceSampleRate = SampleRate
-        };
-        var recording = engine.Value.GenerateWithConfig(line, options, (_, _, _, _) => ct.IsCancellationRequested ? 0 : 1);
-        try
-        {
+        // Pocket emits 1,920 samples per frame at 24 kHz. Limit short utterances
+        // before inference, then discard any recording that reached the ceiling.
+        // Keep silence unscaled here so a truncated take cannot masquerade as a short one.
+        int frames=ShortLineFrames(line);
+        for(int attempt=0;attempt<(frames==0?1:2);attempt++){
             ct.ThrowIfCancellationRequested();
-            if (recording.Handle == IntPtr.Zero || recording.SampleRate != SampleRate || recording.NumSamples is <= 0 or > 7_999_978)
-                throw new UserError("Pocket TTS could not generate this line.", 503);
-            return PcmWave(recording.Samples);
+            var options=new OfflineTtsGenerationConfig {ReferenceAudio=reference,ReferenceSampleRate=SampleRate};
+            int limit=frames+attempt*8;
+            if(frames>0){
+                options.SilenceScale=1f;
+                options.Extra["max_frames"]=limit;
+                // Keep short takes repeatable and use a different draw on the one retry.
+                options.Extra["seed"]=attempt+1;
+            }
+            var recording=engine.Value.GenerateWithConfig(line,options,(_,_,_,_)=>ct.IsCancellationRequested?0:1);
+            try{
+                ct.ThrowIfCancellationRequested();
+                if(recording.Handle==IntPtr.Zero || recording.SampleRate!=SampleRate || recording.NumSamples is <=0 or >7_999_978)
+                    throw new UserError("Pocket TTS could not generate this line.",503);
+                if(frames==0 || recording.NumSamples<limit*1920)return PcmWave(recording.Samples);
+            }finally{recording.Dispose();}
         }
-        finally
-        {
-            recording.Dispose();
-        }
-    }, ct);
+        throw new UserError("Pocket TTS exceeded the duration for a short line.",503);
+    },ct);
+
+    internal static int ShortLineFrames(string line)
+    {
+        if(line.Length>80)return 0;
+        int words=line.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries).Length;
+        if(words is 0 or >10)return 0;
+        return Math.Max(30,12+8*words+line.Length);
+    }
 
     static byte[] PcmWave(float[] samples)
     {

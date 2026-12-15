@@ -1,0 +1,60 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+public sealed partial class Conversation
+{
+    // Only this field may be heard before Mirthwood picks the branch. Never stream
+    // a guess from a warm/neutral/cool alternative, card, gesture or farewell.
+    const string SwiftFormat = """
+        Return one compact JSON object. Start with "say", a short complete spoken answer that fits EVERY reaction, even if you must leave. Put it first. Answer directly in character. A greeting can be two words. No question, directions, labels, promises or farewell in this first sentence. Use "" when no shared opening fits.
+        Next write "topic" for the player's words (Small Talk for greetings or unclear speech), then "flow". Optional warm, neutral and cool strings add DIFFERENT short words after say according to mood. Never repeat say. If say is empty supply all three full replies. Keep new promises consistent and in the scored answers. For leave include goodbye in each tail. For a question avoid asking another when ending. A single optional "farewell" may serve all reactions. For invitation cards write only the part after say.
+        Include commitments and learned as instructed. Omit empty optional tails and cards. No Markdown.
+        """;
+
+    static string? SharedSentence(string text,string name)
+    {
+        text=text.Trim();
+        if(text.Length is <2 or >160 || text[^1] is not ('.' or '!') ||
+            text[..^1].IndexOfAny(['.','!','?','*','<','>','{','}','[',']','"',':'])>=0 ||
+            text.Any(char.IsControl) || !text.Any(char.IsLetter) || TalkEndings.IsParting(text) ||
+            CharacterLine(text,name)!=text)return null;
+        return text;
+    }
+
+    static string? ReadOpening(StringBuilder wire,string name)
+    {
+        if(wire.Length>1024)return null;
+        try{
+            var reader=new Utf8JsonReader(Encoding.UTF8.GetBytes(wire.ToString()),false,default);
+            if(reader.Read() && reader.TokenType==JsonTokenType.StartObject &&
+                reader.Read() && reader.TokenType==JsonTokenType.PropertyName && reader.ValueTextEquals("say") &&
+                reader.Read() && reader.TokenType==JsonTokenType.String)
+                return SharedSentence(reader.GetString()!,name);
+        }catch(JsonException){ /* The complete envelope is validated by PrepareTalk. */ }
+        return null;
+    }
+
+    static string JoinOpening(string lead,string tail)
+    {
+        tail=tail.Trim();
+        return tail.Length==0?lead:lead.Length==0||tail==lead||tail.StartsWith(lead+" ",StringComparison.Ordinal)
+            ?tail:lead+" "+tail;
+    }
+
+    static string ExpandSwift(JsonObject packet,string? sent,string name)
+    {
+        string lead=packet["say"] is JsonValue v && v.TryGetValue<string>(out var words)?words.Trim():"";
+        if(sent!=null && sent!=lead)throw new UserError("The reply changed while speaking.",502);
+        if(lead.Length>900)throw new UserError("The Talk reply was too long.",502);
+        foreach(string key in new[]{"neutral","warm","cool"}){
+            if(lead.Length!=0){
+                string tail=packet[key] is JsonValue t && t.TryGetValue<string>(out var extra)?extra:"";
+                packet[key]=JoinOpening(lead,tail);
+            }
+        }
+        if(packet["farewells"]==null && packet["farewell"] is JsonValue parting && parting.TryGetValue<string>(out var phrase))
+            packet["farewells"]=new JsonObject{["warm"]=phrase,["neutral"]=phrase,["cool"]=phrase};
+        return SharedSentence(lead,name)??"";
+    }
+}

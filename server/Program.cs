@@ -111,7 +111,20 @@ app.MapPost("/api/module/resolve",(JsonObject input,Conversation dialogue)=>dial
 app.MapPost("/api/module/event",async(JsonObject input,Conversation dialogue)=>{await dialogue.Observe(input);return Results.Ok();});
 app.MapPost("/api/module/cue",async(JsonObject input,Conversation dialogue)=>{await dialogue.ObserveCue(input);return Results.Ok();});
 app.MapPost("/api/dialogue",(JsonObject input,Conversation dialogue,HttpContext ctx)=>dialogue.Speak(input,ctx));
-app.MapPost("/api/dialogue/prepare",(JsonObject input,Conversation dialogue)=>dialogue.PrepareTalk(input));
+app.MapPost("/api/dialogue/prepare",async (JsonObject input,Conversation dialogue,HttpContext ctx)=>{
+    async Task Opening(string line)
+    {
+        try{
+            ctx.Response.ContentType="application/x-ndjson";
+            await ctx.Response.WriteAsync(JsonSerializer.Serialize(new {opening=line})+"\n",ctx.RequestAborted);
+            await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+        }catch(Exception e) when(e is IOException or OperationCanceledException){ /* Preserve the durable turn on disconnect. */ }
+    }
+    bool stream=input["streamOpening"] is JsonValue flag && flag.TryGetValue<bool>(out var enabled) && enabled;
+    var result=await dialogue.PrepareTalk(input,stream?Opening:null);
+    if(!ctx.Response.HasStarted)ctx.Response.ContentType="application/json";
+    await ctx.Response.WriteAsync(result.ToJsonString(),ctx.RequestAborted);
+});
 app.MapPost("/api/dialogue/resident",(JsonObject input,Conversation dialogue,CancellationToken ct)=>dialogue.ResidentReply(input,ct));
 app.MapPost("/api/dialogue/group",(JsonObject input,Conversation dialogue,CancellationToken ct)=>dialogue.GroupReply(input,ct));
 app.MapPost("/api/dialogue/address",(JsonObject input,Conversation dialogue,CancellationToken ct)=>dialogue.AddressPlayer(input,ct));

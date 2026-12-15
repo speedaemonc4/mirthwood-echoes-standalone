@@ -49,7 +49,7 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable, IAsyncDisposable
     internal void Prepare(string voice,string text,CancellationToken ct)
     {
         var first=Sections(text).FirstOrDefault();
-        if(first.Action || first.End-first.Start is < 2 or > 180 || voice.Length>32 || ct.IsCancellationRequested)return;
+        if(voice.Length==0 || first.Action || first.End-first.Start is < 2 or > 180 || voice.Length>32 || ct.IsCancellationRequested)return;
         var line=text[first.Start..first.End];
         lock(pendingLock){
             if(gate.CurrentCount==0 || pending is {} old && !old.Clip.IsCompleted)return;
@@ -117,7 +117,15 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable, IAsyncDisposable
             voices[reference]=cached;
         }
         var prompt=cached.Samples;
-        byte[] wave=await local.Render(line,prompt,ct);
+        // Reuse exact short lines only in this server process. Access is serialized by gate.
+        var key=(reference,modified,line);
+        if(!shortClips.TryGetValue(key,out var wave)){
+            wave=await local.Render(line,prompt,ct);
+            if(line.Length<=32 && wave.Length<=144044){
+                if(shortClips.Count>=48)shortClips.Remove(shortClips.Keys.First());
+                shortClips[key]=wave;
+            }
+        }
 #else
         // Dwemer audio.cpp requires a length-delimited request body.
         byte[] payload=JsonSerializer.SerializeToUtf8Bytes(new {
@@ -135,6 +143,7 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable, IAsyncDisposable
     }
 #if ECHOES_STANDALONE
     readonly Dictionary<string,(DateTime Modified,float[] Samples)> voices=new();
+    readonly Dictionary<(string Reference,DateTime Modified,string Text),byte[]> shortClips=new();
 #endif
 
     static float[] ReadSamples(byte[] wave)

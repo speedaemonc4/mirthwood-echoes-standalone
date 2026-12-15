@@ -3,6 +3,7 @@
 ## Inbox
 
 - [ ] Reduce dialogue startup time. Target one second from submission to first audible NPC words.
+  2026-12-15 · Test Swift’s shared opening before the native reaction, recover unrecognized topics and bound short voice clips. Measure from submission to the first nonzero NPC audio signal with player speech enabled.
   2026-12-15 · Local standalone work adds streamed voice sections, early preparation, immediate selected captions and timing diagnostics. Measure live provider and game audio separately before release.
 
 - [ ] Provide a standalone Windows package with one-key chat setup, built-in speech and private local memory.

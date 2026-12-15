@@ -4,6 +4,26 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+if(args is ["--swift-offline"]){
+    static void Check(bool ok){if(!ok)throw new Exception("Swift Talk invariant failed.");}
+    foreach(var sample in new[]{("small_talk","Small Talk"),("DEEP","Deep"),("OtherInteraction","None"),("Unknown","Small Talk"),("","Small Talk"),("Rumors","Small Talk")})
+        Check(TalkTopics.ResolveSwift(sample.Item1,"Hello there.")==sample.Item2);
+    Check(TalkTopics.ResolveSwift(null,"*I wave.*")=="None");
+    Check(TalkTopics.ResolveSwift("cheer-up","Take heart.",new JsonArray("Cheer Up"))=="Cheer Up");
+    var type=typeof(Conversation);
+    var open=type.GetMethod("ReadOpening",BindingFlags.NonPublic|BindingFlags.Static)!;
+    string Lead(string json)=>(string)open.Invoke(null,new object[]{new StringBuilder(json),"Edvin"});
+    foreach(string bad in new[]{"{\"say\":\"Hi.","{\"cool\":\"No.\"}","{\"say\":\"Go?\"}","{\"say\":\"*I wave.*\"}","{\"say\":\"Goodbye.\"}"})
+        Check(Lead(bad)==null);
+    var body=new JsonObject{["say"]="Hello!",["cool"]="What is it?",["farewell"]="Be well."};
+    Check(Lead(body.ToJsonString())=="Hello!");
+    type.GetMethod("ExpandSwift",BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null,new object[]{body,"Hello!","Edvin"});
+    Check((string)body["neutral"]=="Hello!"&&(string)body["warm"]=="Hello!"&&(string)body["cool"]=="Hello! What is it?");
+    Check((string)body["farewells"]["warm"]=="Be well.");
+    Console.WriteLine("Swift topics, silent actions, native cards, incomplete openings and consistent branches passed.");
+    return;
+}
+
 if(args.Length!=3) throw new ArgumentException("Expected native-talk.json, model, and a new output file.");
 var native=JsonNode.Parse(File.ReadAllText(args[0]))!.AsObject();
 var samples=new (string Spoken,string Expected)[] {
