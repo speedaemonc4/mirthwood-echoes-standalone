@@ -234,6 +234,12 @@ public sealed partial class Conversation
         var saved=await journal.Actor(campaign,actorKey,world.S("memorySession"));
         var awareness=SpeakerWorld.Read(input,saved,campaign);
         var (actor,day)=DescribeSpeaker(saved,campaign,awareness?.I("day"));
+        // A recovered private turn may be older than the live clock. Never reuse stale staffing.
+        if(awareness!=null && saved.I("lastDayOnLoad")==day && LiveDay(campaign)==day &&
+            input["worldAwareness"] is JsonObject data && data["townShops"] is JsonObject board &&
+            (data["acceptedTurn"]==null || data.S("acceptedTurn")==input.S("id")) &&
+            saved["unconfirmed"] is JsonArray excluded &&
+            TownKnowledge.Posted(actor.S("town"),board,excluded) is {} shops)actor["postedShops"]=shops;
         return (actor,new(mode,input.S("id"),campaign,actorKey,saved.S("nativeId"),day,awareness));
     }
 }

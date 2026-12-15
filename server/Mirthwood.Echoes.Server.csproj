@@ -6,6 +6,7 @@
     <Description>The Mirthwood: Echoes companion server.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../module/WorkRoster.cs" Link="WorkRoster.cs" />
     <Compile Include="../shared/ActionNotation.cs" Link="ActionNotation.cs" />
     <Compile Include="../shared/VoiceAssignment.cs" Link="VoiceAssignment.cs" />
     <PackageReference Include="Npgsql" Version="8.0.9" />

@@ -8,6 +8,10 @@ public sealed class CharacterJournal(Database db, NativeProfile native, Provider
     public async Task<JsonObject> Actor(string campaign,string actor,string? load=null) =>
         (await db.One("""
           SELECT jsonb_build_object('name',a.name,'kind',a.kind,'job',a.job,'town',a.town,'raw',a.raw,'day',c.day,
+            'unconfirmed', (SELECT coalesce(jsonb_agg(s.native_id),'[]'::jsonb) FROM (
+                SELECT b.native_id FROM actors b WHERE b.campaign=a.campaign AND b.present
+                GROUP BY b.native_id HAVING count(*)<>1 OR bool_or(b.kind<>'NPC')
+            ) s),
             'owner',a.owner,'nativeId',a.native_id,'retiredLoad',@load::text=ANY(d.retired_loads),
             'lastDayOnLoad',CASE WHEN @load=d.load_id THEN d.day END)::text
           FROM actors a JOIN campaigns c ON c.id=a.campaign JOIN slots s ON s.campaign=c.id
@@ -195,6 +199,8 @@ public sealed class CharacterJournal(Database db, NativeProfile native, Provider
     public async Task<JsonObject> DialogueProfile(string c,string a,int day,JsonObject p,bool scoped=false,Guid? head=null)
     {
         var facts=NativeProfile.Grounding(p);
+        if(TownKnowledge.History(facts.S("town")) is {} history)facts["homeDetail"]=history;
+        if(p["postedShops"] is {} shops)facts["postedShops"]=shops.DeepClone();
         var growth=await Growth(c,a,day,p,scoped,head);
         facts["developments"]=JsonSerializer.SerializeToNode(growth["axes"]!.AsArray().Where(x=>x?["toward"]!=null)
             .Select(x=>x.S("label")+" tending toward "+x.S("toward")));
