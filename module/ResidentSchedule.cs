@@ -151,6 +151,29 @@ namespace Mirthwood.Echoes
             }
         }
 
+        static bool ServicePriority(Shift shift) => shift != null && shift.Serves &&
+            (shift.RegisterId.Contains("Storefront Inn Variant") ||
+             shift.RegisterId == "Brightoak-Storefront General Variant-be514");
+
+        // Only GetRelaxTree builds this node. A successful step runs the native
+        // OnExit and Release spot child. Never clear an animation or seat here.
+        sealed class RelaxLoop : PerformActionLoop
+        {
+            internal RelaxLoop() : base(new CleverCrow.Fluid.BTs.Tasks.Actions.TimeMonitor()) { }
+
+            protected override TaskStatus OnUpdate()
+            {
+                if (AnimationName == "poseRead" && Character is NPCController npc && npc && Solo &&
+                    DayNightCycle.Instance && Ordinary(npc, out var duty) && duty.CanFinishReading()) {
+                    var body = npc.Visuals?.Data?.SkeletonAnimation;
+                    if (body && body.isActiveAndEnabled &&
+                        body.AnimationState?.GetCurrent(1)?.Animation?.Name == AnimationName)
+                        return TaskStatus.Success;
+                }
+                return base.OnUpdate();
+            }
+        }
+
         sealed class Duty
         {
             readonly NPCController npc;
@@ -180,7 +203,7 @@ namespace Mirthwood.Echoes
             bool arrived;
             int day;
             System.Random random;
-            float next, deadline, nextSiteCheck;
+            float next, deadline, nextSiteCheck, waitForSiteUntil;
             TradeContextMenu site;
             int failures;
             Vector3 destination;
@@ -217,9 +240,25 @@ namespace Mirthwood.Echoes
                 WorkRoster.Scheduled(s, Today) && Minute >= s.Start - SeedCommute - 60 && Minute < s.End) &&
                 npc.HasAuthority && Safe(npc) && !(chat && chat.IsChatting);
 
+            bool CanRedirect => npc.isActiveAndEnabled && npc.HasAuthority && Safe(npc) &&
+                session == NativeCues.Session && !(chat && (chat.IsChatting || GroupGathering.Holds(chat))) &&
+                agent && agent.isActiveAndEnabled && agent.isOnNavMesh && !agent.isOnOffMeshLink;
+
+            internal bool DeferLeisure() => ProtectCommute || CanRedirect && ReadyForService();
+
+            internal bool CanFinishReading() => CanRedirect && !agent.pathPending && !agent.hasPath &&
+                npc.Blackboard.Generic.TryGetValue("relaxLocation", out var value) &&
+                value is Reservable place && place && ReadyForService();
+
+            bool ReadyForService()
+            {
+                var job = Current(shifts, Minute, Today);
+                return ServicePriority(job) && SiteReady(job);
+            }
+
             bool SiteReady(Shift job)
             {
-                if (!site && Time.time >= nextSiteCheck) {
+                if ((!site || ServicePriority(job) && !site.isActiveAndEnabled) && Time.time >= nextSiteCheck) {
                     nextSiteCheck = Time.time + 5;
                     site = Counter(job.RegisterId);
                 }
@@ -228,13 +267,12 @@ namespace Mirthwood.Echoes
 
             internal bool HandOver(NavMeshAgent walker, Transform target)
             {
-                if (agent != walker || !ProtectCommute || session != NativeCues.Session ||
-                    !agent.isActiveAndEnabled || !agent.isOnNavMesh || agent.pathPending || agent.isOnOffMeshLink ||
+                if (agent != walker || !CanRedirect || agent.pathPending ||
                     (agent.hasPath && (agent.destination - target.position).sqrMagnitude > .25f) ||
                     !npc.Blackboard.Generic.TryGetValue("relaxLocation", out var value) ||
                     !(value is Reservable place) || !place || place.transform != target) return false;
                 var job = Current(shifts, Minute, Today);
-                if (job?.RegisterId != WorkRoster.SeedMarket || !SiteReady(job)) return false;
+                if (!(ServicePriority(job) || job?.RegisterId == WorkRoster.SeedMarket) || !SiteReady(job)) return false;
 
                 // Failure skips the native Release spot child. Consume its exact
                 // reservation once and start the ordinary route without a selector delay.
@@ -273,6 +311,7 @@ namespace Mirthwood.Echoes
                     random = new System.Random(Id.GetHashCode() ^ day);
                     current = job;
                     nextSiteCheck = 0;
+                    waitForSiteUntil = ServicePriority(job) ? Time.time + 5 : 0;
                     site = null;
                     failures = 0;
                     next = 0;
@@ -283,8 +322,12 @@ namespace Mirthwood.Echoes
                     if (!SiteReady(job)) {
                         Release();
                         arrived = false;
+                        // Allow one lookup retry during scene activation. A genuinely
+                        // unavailable counter must still yield to the ordinary selector.
+                        if (Time.time < waitForSiteUntil && CanRedirect) return TaskStatus.Continue;
                         return TaskStatus.Failure;
                     }
+                    waitForSiteUntil = 0;
                 }
                 if (!Safe(npc)) { arrived = false; return TaskStatus.Continue; }
                 // Meals are assumed at work. Only the native evening sleep threshold releases duty here.
@@ -414,9 +457,9 @@ namespace Mirthwood.Echoes
                 }
             }
 
-            // Both seed sellers have a one-hour native relaxation period.
+            // Keep the seed pre-commute guard and protect active service from new outings.
             static bool ReserveLeisure(Reservable place, NPCController npc) =>
-                !(Solo && DayNightCycle.Instance && Ordinary(npc, out var duty) && duty.ProtectCommute) && Reserve(place, npc);
+                !(Solo && DayNightCycle.Instance && Ordinary(npc, out var duty) && duty.DeferLeisure()) && Reserve(place, npc);
 
             static bool Reserve(Reservable place, NPCController npc)
             {
@@ -463,7 +506,9 @@ namespace Mirthwood.Echoes
             static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 bool inserted = false;
+                var loop = AccessTools.Method(typeof(BehaviorTreeBuilderExtensions), "PerformActionLoop");
                 foreach (var code in instructions) {
+                    if (code.Calls(loop)) code.operand = AccessTools.Method(typeof(Arrival), nameof(Relax));
                     yield return code;
                     if (inserted || !(code.operand is System.Reflection.MethodInfo method) ||
                         method.DeclaringType != typeof(BehaviorTreeBuilderExtensions) ||
@@ -473,6 +518,10 @@ namespace Mirthwood.Echoes
                     yield return CodeInstruction.Call(typeof(Arrival), nameof(Check));
                 }
             }
+
+            static BehaviorTreeBuilder Relax(BehaviorTreeBuilder builder, string name,
+                _Mirthwood.Scripts.Demo.Combat.Character actor, string animation, float duration) =>
+                builder.AddNode(new RelaxLoop { Name = name, Character = actor, AnimationName = animation, time = duration });
 
             static BehaviorTreeBuilder Check(BehaviorTreeBuilder builder, NPCController npc) =>
                 builder.Condition(() => Admit(npc));
