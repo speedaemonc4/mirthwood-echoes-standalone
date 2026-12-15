@@ -13,17 +13,18 @@ namespace Mirthwood.Echoes
         static readonly ConditionalWeakTable<NPCController, Motion> Active =
             new ConditionalWeakTable<NPCController, Motion>();
 
-        internal static bool Tick(NPCController npc, Vector3 contact)
+        internal static bool Tick(NPCController npc, Vector3 contact, out bool completed)
         {
+            completed = false;
             if (ReferenceEquals(npc, null)) return false;
             try {
                 if (npc && Active.TryGetValue(npc, out var current)) {
-                    if (current.Continue(contact)) return true;
+                    if (current.Continue(contact, out completed)) return true;
                 } else if (npc) {
                     var body = npc.Visuals?.Data?.SkeletonAnimation;
                     if (!body || !body.isActiveAndEnabled || body.Skeleton == null) return false;
                     var motion = new Motion(npc, body, contact);
-                    if (!motion.Continue(contact)) return false;
+                    if (!motion.Continue(contact, out completed)) return false;
                     Active.Add(npc, motion);
                     motion.Start();
                     return true;
@@ -50,7 +51,8 @@ namespace Mirthwood.Echoes
             readonly Vector3 feet, contact;
             readonly float start = Time.time;
             float lastTick = Time.time;
-            bool stopped;
+            bool stopped, firstPass, secondPass, withdrew;
+            float lastPose;
             GameObject cloth;
             SpriteRenderer fabric;
             Sprite sprite;
@@ -69,10 +71,17 @@ namespace Mirthwood.Echoes
                 shoulder = elbow?.Parent;
             }
 
-            internal bool Continue(Vector3 point)
+            internal bool Continue(Vector3 point, out bool completed)
             {
                 lastTick = Time.time;
-                return point == contact && lastTick - start < 3f && Ready();
+                completed = false;
+                if (point != contact || !Ready()) return false;
+                if (lastTick - start < 3f) return true;
+
+                // A late rejection must never authorize the route to chain a visit.
+                completed = withdrew && lastTick - lastPose < .5f && Camera.main &&
+                    cloth && fabric && fabric.enabled && sprite && fabric.sprite == sprite && texture;
+                return false;
             }
 
             bool Ready()
@@ -126,7 +135,14 @@ namespace Mirthwood.Echoes
             void Pose(ISkeletonAnimation source)
             {
                 try {
-                    if (cloth && fabric && Ready() && Time.time - lastTick < .5f && Draw()) return;
+                    if (cloth && fabric && Ready() && Time.time - lastTick < .5f && Draw()) {
+                        lastPose = Time.time;
+                        float elapsed = lastPose - start;
+                        if (elapsed >= .6f && elapsed < 1.5f) firstPass = true;
+                        if (firstPass && elapsed >= 1.5f && elapsed < 2.4f) secondPass = true;
+                        if (secondPass && elapsed >= 2.4f && elapsed < 3f) withdrew = true;
+                        return;
+                    }
                 } catch (Exception ex) { Debug.LogException(ex); }
                 Stop();
             }
