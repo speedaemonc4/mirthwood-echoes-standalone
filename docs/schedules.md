@@ -1,6 +1,6 @@
 # Mirthwood: Echoes daily work and shop hours
 
-Steam 1.2.8 single-player only. The schedule has its own assembly check. Other interaction hooks keep their existing compatibility rules. The [roster](../module/WorkRoster.cs) gives 60 existing residents 84 daily blocks. Job assignments and opening times are design choices based on nearby workplaces, native occupations and settlement groups. They establish neither ownership nor recorded attendance. No new actors, succession records or save keys are created.
+Steam 1.2.8 single-player only. The schedule has its own assembly check. Other interaction hooks keep their existing compatibility rules. The [roster](../module/WorkRoster.cs) gives 60 existing residents 72 daily blocks. Job assignments and opening times are design choices based on nearby workplaces, native occupations and settlement groups. They establish neither ownership nor recorded attendance. No new actors, succession records or save keys are created.
 
 ## At the shop
 
@@ -8,11 +8,11 @@ Thirteen fixed counters have schedules. Ordinary shops trade 09:00–17:00, inns
 
 The native Trade option shows hours and current coverage below its action text. Opening and submitting require a live eligible attendant near the counter. Mobile workers must have arrived on their ordinary tree. Clifford and Clayton can serve from their stationary placements without enabling movement. A missing worker, ambiguous identity, late relief or interruption can leave a counter unattended. The session watcher checks every 0.2 real seconds. The game retains inventory, pricing and settlement.
 
-## Work, breaks and evenings
+## Work and evenings
 
 The [schedule](../module/ResidentSchedule.cs) joins the native ordinary selector. A current activity finishes before the next decision, so the 20-minute commute allowance cannot guarantee arrival. Workers walk to sampled points, making small local movements on duty. Each walk has a 60-second scaled timeout. Three failed attempts lead to a 60-second cooldown before retry at a decision boundary. No teleport is requested. Resource workers such as Oscar and Dobbin return to the native work selector at their post. Stock work can choose a nearby resource or continue past a boundary. Counter duty suppresses discretionary native work.
 
-Hunger below 50 or energy drain above 60 during native sleep hours yields to the ordinary meal or sleep branch and removes attendance. There is no fixed lunch for every clerk. Split shifts and relief allow breaks. A lone clerk's absence interrupts service. Talk pauses steering. Combat, events and special trees retain native priority.
+Residents eat at work. During the commute window and shift, hunger starts no new trip home or to an inn. Echoes leaves food, inventory and hunger values unchanged. Native meals resume off duty, including between distinct jobs. Energy drain above 60 during native sleep hours still releases a tired resident for rest. Talk pauses steering. Combat, events and special trees retain native priority.
 
 Outside duty, native meals, rest, conversation and random relaxation supply variation. An identified inn marker requires current service and another 45 minutes of posted coverage at reservation. Native capacity applies per marker. Arrival checks room and staff again. Refusal releases the place and fails that branch. Home meals remain available. No extra seats, room-wide quota, forced nightly visit, mid-meal eviction or guaranteed homeward trip are added.
 

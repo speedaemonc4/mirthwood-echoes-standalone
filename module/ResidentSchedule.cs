@@ -42,6 +42,7 @@ namespace Mirthwood.Echoes
         {
             if (Npc.Assembly.ManifestModule.ModuleVersionId != new Guid("aa3dd028-9e0e-4e48-bb04-aae42a4099c4")) return;
             hooks.CreateClassProcessor(typeof(Routine)).Patch();
+            hooks.CreateClassProcessor(typeof(Meal)).Patch();
             hooks.CreateClassProcessor(typeof(Admission)).Patch();
             hooks.CreateClassProcessor(typeof(Arrival)).Patch();
             ShopRegister.Install(hooks);
@@ -111,6 +112,7 @@ namespace Mirthwood.Echoes
             readonly Vitals vitals;
             Shift[] shifts;
             internal bool Enrolled => shifts != null && Id == npc.CharacterInfo?.id;
+            internal bool OnDuty => Current(shifts, Minute) != null;
             internal bool NativeWork => current != null && !current.Serves && WorkRoster.Active(current, Minute) &&
                 Productive.Contains(current.Role);
             internal Reservable Seat;
@@ -201,11 +203,10 @@ namespace Mirthwood.Echoes
                     failures = 0;
                 }
                 if (!Safe(npc)) { arrived = false; return TaskStatus.Continue; }
-                // Use the game's own meal and evening sleep thresholds. Yield to its
-                // existing selector so it applies the effects and manages reservations.
+                // Workers eat on site. Only the native evening sleep threshold releases duty here.
                 var needs = vitals ? vitals.GetCurrentVitals() : null;
                 float hour = DayNightCycle.Instance.timeOfDay;
-                if (needs != null && (needs.hunger < 50 || needs.maxEnergyDrain > 60 && (hour > .75f || hour < .25f))) {
+                if (needs != null && needs.maxEnergyDrain > 60 && (hour > .75f || hour < .25f)) {
                     Release();
                     arrived = false;
                     next = 0;
@@ -265,6 +266,18 @@ namespace Mirthwood.Echoes
 
         static bool Ordinary(NPCController npc, out Duty duty) => Duties.TryGetValue(npc, out duty) &&
             duty.Enrolled && duty.Tree != null && ReferenceEquals(duty.Tree, ActiveTree.GetValue(npc));
+
+        // Resource work, sleep and route recovery can all return to the selector.
+        // Gate its hunger decision before it chooses either home or tavern.
+        [HarmonyPatch(typeof(NPCController), "<GetEatTree>b__186_0")]
+        static class Meal
+        {
+            static void Postfix(NPCController __instance, ref bool __result)
+            {
+                if (__result && Solo && DayNightCycle.Instance && Ordinary(__instance, out var duty) &&
+                    duty.OnDuty) __result = false;
+            }
+        }
 
         // Keep the native random choice, home fallback, capacity and single release owner.
         // Only intercept reservation attempts in the two discretionary branches.
