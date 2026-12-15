@@ -34,44 +34,105 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
     }
 #endif
 
+    public async Task Warm(CancellationToken ct)
+    {
+        try { if ((await cast.Settings()).Enabled) await Available(ct); }
+        catch (Exception) { /* Optional warmup. Normal synthesis reports any failure. */ }
+    }
+
+    // At most one speculative clip, never a backlog of guessed branches.
+    readonly object pendingLock = new();
+    (string Voice,string Line,Task<SpokenPart?> Clip,long Until)? pending;
+    internal void Prepare(string voice,string text,CancellationToken ct)
+    {
+        var first=Sections(text).FirstOrDefault();
+        if(first.Action || first.End-first.Start is < 2 or > 180 || voice.Length>32 || ct.IsCancellationRequested)return;
+        var line=text[first.Start..first.End];
+        lock(pendingLock){
+            if(gate.CurrentCount==0 || pending is {} old && !old.Clip.IsCompleted)return;
+            pending=(voice,line,Task.Run(async () => {
+                try{
+                    if(!(await cast.Settings()).Enabled || !cast.Roster().Any(v=>v.Id==voice) ||
+                        !await gate.WaitAsync(0,ct))return null;
+                    try{return await Render(voice,line,0,false,ct);}
+                    finally{gate.Release();}
+                }catch(Exception){return null;}
+            }),Environment.TickCount64+30000);
+        }
+    }
+
     public async Task<SpokenPart[]> Speak(JsonObject input,CancellationToken ct)
+    {
+        var parts=new List<SpokenPart>();
+        await Stream(input,part=>{parts.Add(part);return Task.CompletedTask;},ct);
+        return parts.ToArray();
+    }
+
+    internal async Task Stream(JsonObject input,Func<SpokenPart,Task> send,CancellationToken ct)
     {
         string voice=input.Required("voice",32), text=input.Required("text",1200);
         if(voice!="narrator"&&!cast.Roster().Any(v=>v.Id==voice))throw new UserError("Unknown cast voice.");
         if(!(await cast.Settings()).Enabled)throw new UserError("Voice playback is off.",409);
-        await gate.WaitAsync(ct);
+#if !ECHOES_STANDALONE
         try{
-            var result=new List<SpokenPart>();
+#endif
             foreach(var part in Sections(text)){
+                ct.ThrowIfCancellationRequested();
                 var line=text[part.Start..part.End];
                 string selected=part.Action?"narrator":voice;
-                var reference=cast.InstalledReference(selected);
-#if ECHOES_STANDALONE
-                var prompt=ReadSamples(await File.ReadAllBytesAsync(reference,ct));
-                byte[] wave=await local.Render(line,prompt,ct);
-#else
-                // Dwemer audio.cpp requires a length-delimited request body.
-                byte[] payload=JsonSerializer.SerializeToUtf8Bytes(new {
-                    model="pocket-tts", input=line, voice_ref=reference, response_format="wav"
-                });
-                using var body=new ByteArrayContent(payload);
-                body.Headers.ContentType=new MediaTypeHeaderValue("application/json");
-                using var reply=await http.PostAsync("v1/audio/speech",body,ct);
-                if(!reply.IsSuccessStatusCode)throw new UserError($"Dwemer could not speak this line (HTTP {(int)reply.StatusCode}).",503);
-                byte[] wave=await reply.Content.ReadAsByteArrayAsync(ct);
-#endif
-                var samples=ReadSamples(wave);
-                var cues=words.Align(line,samples,part.Start,Path.Combine(AppContext.BaseDirectory,"alignment"),out string timing);
-                result.Add(new(selected,part.Action,part.Start,part.End,wave,cues,timing));
+                Task<SpokenPart?>? prepared=null;
+                lock(pendingLock){
+                    if(pending is {} p && part.Start==0 && !part.Action && p.Until>Environment.TickCount64 &&
+                        p.Voice==selected && p.Line==line){
+                        prepared=p.Clip;
+                        pending=null;
+                    }
+                }
+                var clip=prepared==null?null:await prepared.WaitAsync(ct);
+                if(clip==null){
+                    await gate.WaitAsync(ct);
+                    try{clip=await Render(selected,line,part.Start,part.Action,ct);}
+                    finally{gate.Release();}
+                }else DialogueTimes.Hit();
+                await send(clip);
             }
-            return result.ToArray();
-        }
 #if !ECHOES_STANDALONE
+        }
         catch(HttpRequestException){throw new UserError("Dwemer Pocket TTS is offline on port 8086.",503);}
         catch(OperationCanceledException) when(!ct.IsCancellationRequested){throw new UserError("Dwemer Pocket TTS took too long to respond.",503);}
 #endif
-        finally{gate.Release();}
     }
+
+    async Task<SpokenPart> Render(string selected,string line,int start,bool action,CancellationToken ct)
+    {
+        var reference=cast.InstalledReference(selected);
+#if ECHOES_STANDALONE
+        var modified=File.GetLastWriteTimeUtc(reference);
+        if(!voices.TryGetValue(reference,out var cached) || cached.Modified!=modified){
+            cached=(modified,ReadSamples(await File.ReadAllBytesAsync(reference,ct)));
+            if(voices.Count>=40)voices.Clear();
+            voices[reference]=cached;
+        }
+        var prompt=cached.Samples;
+        byte[] wave=await local.Render(line,prompt,ct);
+#else
+        // Dwemer audio.cpp requires a length-delimited request body.
+        byte[] payload=JsonSerializer.SerializeToUtf8Bytes(new {
+            model="pocket-tts", input=line, voice_ref=reference, response_format="wav"
+        });
+        using var body=new ByteArrayContent(payload);
+        body.Headers.ContentType=new MediaTypeHeaderValue("application/json");
+        using var reply=await http.PostAsync("v1/audio/speech",body,ct);
+        if(!reply.IsSuccessStatusCode)throw new UserError($"Dwemer could not speak this line (HTTP {(int)reply.StatusCode}).",503);
+        byte[] wave=await reply.Content.ReadAsByteArrayAsync(ct);
+#endif
+        var samples=ReadSamples(wave);
+        var cues=words.Align(line,samples,start,Path.Combine(AppContext.BaseDirectory,"alignment"),out string timing);
+        return new(selected,action,start,start+line.Length,wave,cues,timing);
+    }
+#if ECHOES_STANDALONE
+    readonly Dictionary<string,(DateTime Modified,float[] Samples)> voices=new();
+#endif
 
     static float[] ReadSamples(byte[] wave)
     {

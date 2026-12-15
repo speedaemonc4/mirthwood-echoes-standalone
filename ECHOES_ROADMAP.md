@@ -2,6 +2,9 @@
 
 ## Inbox
 
+- [ ] Reduce dialogue startup time. Target one second from submission to first audible NPC words.
+  2026-12-15 · Local standalone work adds streamed voice sections, early preparation, immediate selected captions and timing diagnostics. Measure live provider and game audio separately before release.
+
 - [ ] Provide a standalone Windows package with one-key chat setup, built-in speech and private local memory.
   On 2026-12-14 the Windows companion, PostgreSQL and Pocket TTS passed isolated startup, spoken dialogue, shutdown and reopen checks. The cast and narrator generated 33 distinct clips. A live Steam playthrough and provider test remain open.
 

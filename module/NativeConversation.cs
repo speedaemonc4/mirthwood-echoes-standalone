@@ -227,7 +227,9 @@ namespace Mirthwood.Echoes
         IEnumerator Resolve(object target,int epoch)
         {
             resolving=true;
-            using(var r=Post(Address+"module/resolve",target)){
+            var identity=JObject.FromObject(target);
+            identity["prepareProfile"]=true;
+            using(var r=Post(Address+"module/resolve",identity)){
                 r.timeout=8;active=r;yield return r.SendWebRequest();if(epoch!=generation||!Visible)yield break;active=null;resolving=false;
                 if(r.responseCode!=200){
                     string note=Error(r,"Echoes could not reach this character. Esc to leave.");

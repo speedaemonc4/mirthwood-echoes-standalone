@@ -26,6 +26,7 @@ namespace Mirthwood.Echoes
             public IEnumerator Steps;
             public bool Playing;
             public UnityWebRequest Request;
+            public LiveSpeech Stream;
 
             public bool Eligible()
             {
@@ -55,6 +56,32 @@ namespace Mirthwood.Echoes
         {
             this.speechAddress = speechAddress;
             this.voicesEnabled = voicesEnabled ?? (() => Plugin.Voices?.Enabled == true);
+        }
+
+        static string measuring;
+        static float started;
+        static int captionMs=-1,playMs=-1,queueMs=-1;
+        static string transport;
+        internal static object Timings => new {captionMs,playMs,queueMs,transport};
+        internal static void BeginTalk(string id)
+        {
+            measuring=id;
+            started=Time.realtimeSinceStartup;
+            captionMs=playMs=queueMs=-1;
+        }
+
+        static int Elapsed() => (int)((Time.realtimeSinceStartup-started)*1000);
+        internal static void Caption(string id)
+        {
+            if(id==measuring && captionMs<0)captionMs=Elapsed();
+        }
+
+        internal static string PreviewVoice(Character speaker)
+        {
+            var cast=Plugin.Voices;
+            if(cast?.Enabled!=true)return null;
+            try{return cast.Profile(speaker);}
+            catch(Exception){return null;}
         }
 
         internal void Say(string key, Character speaker, string text, Action<string,bool> draw,bool showPlaceholder=true)
@@ -148,32 +175,53 @@ namespace Mirthwood.Echoes
         IEnumerator Speak(Line line)
         {
             if(line.ShowPlaceholder)line.Draw?.Invoke("…",true);
-            var request = line.Request = NativeConversation.Post(speechAddress,
-                new {voice=line.Voice,text=line.Text});
-            request.timeout = 40;
-            var operation = request.SendWebRequest();
-            while (!operation.isDone && voicesEnabled()) yield return null;
-            JArray parts = null;
-            if (operation.isDone && request.responseCode == 200)
+            if(measuring!=null && line.Key==measuring+"/npc" && captionMs>=0)
+                queueMs=Math.Max(0,Elapsed()-captionMs);
+            var stream=line.Stream=new LiveSpeech(speechAddress,line.Voice,line.Text);
+            int consumed=0;
+            JArray fallback=null;
+            while(voicesEnabled())
             {
-                try { parts = JArray.Parse(request.downloadHandler.text); }
-                catch (Newtonsoft.Json.JsonException) { LastError="Unreadable speech response."; }
-            }
-            else if(operation.isDone)LastError=NativeConversation.Error(request,"Speech request returned HTTP "+request.responseCode);
-            if (!operation.isDone) request.Abort();
-            request.Dispose(); line.Request = null;
-            if (parts == null) yield break;
-            // Re-rank after synthesis, immediately before starting audio. Never preempt a
-            // playing line, including gaps between its narration and speech clips.
-            if(Nearest()!=line){active=null;yield return null;}
-            foreach (var part in parts)
-            {
-                if (!voicesEnabled()) yield break;
-                int pitch = (bool?)part["narrated"] == true ? 0 : line.Pitch;
+                JToken part;
                 byte[] bytes;
-                try { bytes = Convert.FromBase64String((string)part["audio"] ?? ""); }
-                catch (FormatException) { yield break; }
+                if(fallback==null)
+                {
+                    // Read the completion flag before draining. The last frame may arrive
+                    // between the two reads. Never skip an already published clip.
+                    bool done=stream.Done;
+                    if(stream.Take(out var clip)){part=clip.Part;bytes=clip.Wave;}
+                    else if(!done){yield return null;continue;}
+                    else if(!stream.Failed)yield break;
+                    else
+                    {
+                        // Only replay the synthesis request. Ignore already consumed sections.
+                        var request=line.Request=NativeConversation.Post(speechAddress,new {voice=line.Voice,text=line.Text});
+                        request.timeout=40;
+                        var operation=request.SendWebRequest();
+                        while(!operation.isDone)yield return null;
+                        if(request.responseCode!=200){
+                            LastError=NativeConversation.Error(request,"Speech request returned HTTP "+request.responseCode);
+                            yield break;
+                        }
+                        fallback=JArray.Parse(request.downloadHandler.text);
+                        request.Dispose();line.Request=null;
+                        continue;
+                    }
+                }
+                else
+                {
+                    if(consumed>=fallback.Count)yield break;
+                    part=fallback[consumed];
+                    bytes=Convert.FromBase64String((string)part["audio"]??"");
+                }
+                if(!line.Playing && Nearest()!=line){active=null;yield return null;}
+                int pitch=(bool?)part["narrated"]==true?0:line.Pitch;
+                consumed++;
                 if (!(part["cues"] is JArray cues) || !StartClip(bytes,pitch)) yield break;
+                if(!line.Playing){
+                    transport=fallback==null?"WebSocket":"HTTP";
+                    if(measuring!=null && line.Key==measuring+"/npc" && playMs<0)playMs=Elapsed();
+                }
                 line.Playing=true;
                 int next=0, observed=0, lastEnd=0;
                 uint furthest=0;
@@ -244,6 +292,7 @@ namespace Mirthwood.Echoes
             {
                 line.Request.Abort();line.Request.Dispose();line.Request=null;
             }
+            line.Stream?.Dispose();
             if(line.Playing)owner.ReleaseClip();
             if(reveal)
             {
@@ -260,6 +309,7 @@ namespace Mirthwood.Echoes
         internal static void Reset()
         {
             while(Pending)Remove(queue[0],false);
+            LiveSpeech.Shutdown();
         }
     }
 }

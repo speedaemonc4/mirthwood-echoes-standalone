@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-public sealed partial class Conversation(Database db,Providers providers,CharacterJournal journal,NativeProfile native,MemoryCompactor compactor)
+public sealed partial class Conversation(Database db,Providers providers,CharacterJournal journal,NativeProfile native,MemoryCompactor compactor,PocketSpeech speech)
 {
     public sealed record Beat(string Version,int Hooks,int Dropped,DateTime Seen,string? Campaign,int? Day);
     public Beat? LastBeat => Volatile.Read(ref beat);
@@ -23,6 +23,7 @@ public sealed partial class Conversation(Database db,Providers providers,Charact
         var live=LastBeat;
         return live?.Campaign==campaign && (DateTime.UtcNow-live.Seen).TotalSeconds<35?live.Day:null;
     }
+    public object? SpeechTiming { get; private set; }
     public async Task Heartbeat(JsonNode? n)
     {
         var w=n?["world"];
@@ -32,6 +33,10 @@ public sealed partial class Conversation(Database db,Providers providers,Charact
             if(accepted==null)return;
             changedDay=accepted.GetValue<bool>();
         }
+        if(n?["speechTiming"] is JsonObject timing)
+            SpeechTiming=new {captionMs=timing.I("captionMs",-1),playMs=timing.I("playMs",-1),
+                queueMs=timing.I("queueMs",-1),transport=timing.S("transport") switch {
+                    "WebSocket"=>"WebSocket","HTTP"=>"HTTP",_=>"Waiting for speech"}};
         Volatile.Write(ref beat,new(n.Required("version",64),n.I("hooks",0),n.I("dropped",0),DateTime.UtcNow,w==null?null:World(w),w?.I("day")));
         if(w is JsonObject live && live.ContainsKey("cueHead"))
             await db.Run("UPDATE campaigns SET cue_live=@h::uuid,cue_seen=now() WHERE id=@c",("h",CueHistory.OptionalId(w["cueHead"])),("c",World(w)));
@@ -45,6 +50,22 @@ public sealed partial class Conversation(Database db,Providers providers,Charact
                 ("length",w.I("yearLength")),("c",World(w)));
         if(changedDay)await compactor.CloseDays(CancellationToken.None);
     }
+    // Resolve while the player is composing. Only reuse an unchanged save snapshot.
+    // Live mood, staffing, branch history, perception and memories are always read afresh.
+    sealed record PreparedActor(string Campaign,JsonObject Source,JsonObject Profile);
+    PreparedActor? preparedActor;
+
+    public async Task<JsonNode> ResolveForTalk(JsonObject input)
+    {
+        var resolved=await Resolve(input);
+        var campaign=resolved.S("campaign");
+        if(input["prepareProfile"]?.GetValue<bool>()==true){
+            var saved=await journal.Actor(campaign,resolved.S("actor"));
+            preparedActor=new(campaign,saved,native.Describe(saved));
+        }
+        return resolved;
+    }
+
     public async Task<JsonNode> Resolve(JsonNode? n)
     {
         var campaign=World(n?["world"]);
@@ -81,7 +102,10 @@ public sealed partial class Conversation(Database db,Providers providers,Charact
         if(actor.S("kind") is not ("NPC" or "Child" or "Replacement"))throw new UserError("Dialogue is available for living NPCs.",409);
         int d=acceptedDay??LiveDay(campaign)??actor.I("day");
         if(d<0)throw new UserError("Load the save in Mirthwood to supply its current calendar day.",409);
-        var profile=native.Describe(actor);
+        var cached=preparedActor;
+        var profile=cached!=null && cached.Campaign==campaign &&
+            new[]{"owner","nativeId","name","kind","job","town","raw"}.All(k=>JsonNode.DeepEquals(actor[k],cached.Source[k]))
+            ?cached.Profile.DeepClone().AsObject():native.Describe(actor);
         // The catalogue town often defaults to Brightoak even for other settlements.
         profile.Remove("town");
         if(TownKnowledge.Home(actor) is {} town)profile["town"]=town;

@@ -40,6 +40,8 @@ namespace Mirthwood.Echoes
             string kind=(string)handoff?["kind"];
             conversationOver=playerLeaves||kind=="ended"||kind=="unknown";
             phase=Phase.Reading;phaseFrame=Time.frameCount;
+            ShowResidentReply(reply,false,reply);
+            ConversationSpeech.Caption(id);
             speech.Say(id+"/npc",resident,reply,(heard,partial)=>ShowResidentReply(heard,partial,reply),showPlaceholder:false);
             ReadingHint();
         }
@@ -55,12 +57,14 @@ namespace Mirthwood.Echoes
             if(turn==null)yield break;
             string id=(string)turn["id"],original=(string)turn["text"];
             if(original!=message){Retry(original,"An earlier exchange is pending. Enter to recover your original words.");yield break;}
+            ConversationSpeech.BeginTalk(id);
             PlayerLine(id,message);
             string stage="prepare";TalkResult result=null;
             float deadline=Time.realtimeSinceStartup+100;
             while(SameResident(epoch)){
                 var values=resident.CharacterInfo.personality?.values;
                 var payload=new {id,campaign,actor,text=message,context=turn["context"],reaction=result?.Reaction,handoff=result?.Handoff,supportsSpokenFarewells=true,
+                    speechVoice=stage=="prepare"?ConversationSpeech.PreviewVoice(resident):null,
                     worldAwareness=stage=="prepare"?turn["worldAwareness"]:null,
                     returnCues=stage=="prepare"?turn["returnCues"]:null,playerImpression=stage=="prepare"?turn["playerImpression"]:null,
                     socialDesire=stage=="prepare"&&values?.Length>5?(float?)values[5]:null,

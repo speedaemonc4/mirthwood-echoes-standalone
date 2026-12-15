@@ -150,7 +150,7 @@ namespace Mirthwood.Echoes
                 StartCoroutine(Post("heartbeat", JsonConvert.SerializeObject(new {
                     session, version = ModIdentity.Version, hooks = hookCount+InteractionHooks.Installed.Count, dropped=dropped+NativeCues.Rejected, world = isolated==null||isolated.PrivateDiagnostics?currentWorld:null,
                     probeWorld = isolated!=null && _Mirthwood.Scripts.Demo.GameState.GetCurrentState(1)==_Mirthwood.Scripts.Demo.GameState.State.Gameplay?currentWorld:null,
-                    isolatedRun=isolated?.Id
+                    isolatedRun=isolated?.Id,speechTiming=ConversationSpeech.Timings
                 }), null, OnHeartbeat));
             }
             if (dialogue.Visible&&!dialogue.GroupActive)dialogue.HandleKeys();
@@ -391,7 +391,7 @@ namespace Mirthwood.Echoes
         }
         private void OnEnable(){if(instance==this&&ReplacesTalk)RefreshSelectedOptions(true);}
         private void OnDisable(){ResidentSession.Reset();NativeSpeech.Reset();dialogue?.Close();QuestPanel.Close();if(!enabled&&instance==this)RefreshSelectedOptions(false);}
-        private void OnDestroy() { ResidentSession.Reset(); SceneManager.activeSceneChanged -= OnSceneChanged; QuestPanel.Close(); dialogue?.Close(); reactionVoices?.Dispose(); hooks.UnpatchSelf(); instance = null; }
+        private void OnDestroy() { NativeSpeech.Reset(); ResidentSession.Reset(); SceneManager.activeSceneChanged -= OnSceneChanged; QuestPanel.Close(); dialogue?.Close(); reactionVoices?.Dispose(); hooks.UnpatchSelf(); instance = null; }
 
         [HarmonyPatch(typeof(NPCChatController), "ReceiveResponse")]
         private static class SocialHook

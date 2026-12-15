@@ -255,7 +255,7 @@ namespace Mirthwood.Echoes
             string head=awareness==null?NativeCues.Head:(string)awareness["world"]["cueHead"];
             pendingGroupTurn=new JObject{["id"]=Guid.NewGuid().ToString(),["campaign"]=groupCampaign,["actor"]=guest.Actor,
                 ["audience"]=audience,["session"]=group.Session,["head"]=string.IsNullOrEmpty(head)?null:head,["cue"]=cue,
-                ["worldAwareness"]=awareness};
+                ["worldAwareness"]=awareness,["speechVoice"]=ConversationSpeech.PreviewVoice(guest.Npc)};
             if(overheard!=null)pendingGroupTurn["overheard"]=overheard;
             return pendingGroupTurn;
         }

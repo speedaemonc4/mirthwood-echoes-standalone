@@ -211,7 +211,7 @@ namespace Mirthwood.Echoes
             GroupGathering.Face(listener.Npc,speaker.Npc.transform.position);
             var address = IsolatedGameRun.Active?.TalkAddress ?? "http://127.0.0.1:17841/api/";
             request = NativeConversation.Post(address + "dialogue/resident",new {
-                id = Guid.NewGuid().ToString(), session,
+                id = Guid.NewGuid().ToString(), session, speechVoice = ConversationSpeech.PreviewVoice(speaker.Npc),
                 target = new { world, owner = speaker.Owner, nativeId = speaker.Id },
                 listener = new { owner = listener.Owner, nativeId = listener.Id },
                 topic = turn.Topic, spokenCards = turn.SpokenCards, category = turn.Category, worldAwareness = awareness,

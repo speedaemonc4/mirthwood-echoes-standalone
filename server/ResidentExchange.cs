@@ -110,10 +110,12 @@ public sealed partial class Conversation
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(18));
         var output=new StringBuilder();
+        var opening=new OpeningAudio(speech,input,"words");
         await providers.Generate(opt with {ReplyTokens=Math.Clamp(opt.ReplyTokens,96,160)},instructions+dispatch.Guidance,
             prompt.ToJsonString(),part=>{
                 if(output.Length+part.Length>1200)throw new UserError("Resident reply too long.",502);
                 output.Append(part);
+                opening.Observe(output,part,deadline.Token);
                 return Task.CompletedTask;
             },deadline.Token,dispatch:dispatch);
         JsonObject answer;
