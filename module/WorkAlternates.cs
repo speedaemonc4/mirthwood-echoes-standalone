@@ -20,13 +20,13 @@ namespace Mirthwood.Echoes
             // Meriel - Brightoak herb patch
             [("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", 480)] = new[] { new Vector3(-152.831f, 0.022f, -132.822f), new Vector3(-152.018f, 0.022f, -134.231f), new Vector3(-150.609f, 0.022f, -133.418f) },
             // Meriel - Bog & Briar
-            [("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", 1020)] = new[] { new Vector3(-174.18f, 0.022f, -101.68f), new Vector3(-173.15f, 0.022f, -101.66f) },
+            [("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", 720)] = new[] { new Vector3(-174.18f, 0.022f, -101.68f), new Vector3(-173.15f, 0.022f, -101.66f) },
             // Allura - Bog & Briar common room
             [("16ffcde3-d58f-47c8-b29d-465748938b27", 1080)] = new[] { new Vector3(-167.048f, 0.022f, -103.701f), new Vector3(-165.937f, 0.022f, -101.777f), new Vector3(-165.56f, 0.022f, -103.503f) },
             // Lena - Hazy Hag
             [("f7ed17bb-acd4-45ba-a050-96eb2950972a", 720)] = new[] { new Vector3(-142.073f, 0.022f, -141.633f), new Vector3(-141.82f, 0.022f, -142.08f), new Vector3(-142.507f, 0.022f, -142.08f) },
             // Nicolas - Hazy Hag
-            [("3c4867ad-37cf-405f-9fa9-12d8043e20b6", 1020)] = new[] { new Vector3(-139.277f, 0.022f, -141.633f), new Vector3(-139.53f, 0.022f, -142.08f), new Vector3(-139.084f, 0.022f, -142.08f) },
+            [("3c4867ad-37cf-405f-9fa9-12d8043e20b6", 720)] = new[] { new Vector3(-139.277f, 0.022f, -141.633f), new Vector3(-139.53f, 0.022f, -142.08f), new Vector3(-139.084f, 0.022f, -142.08f) },
             // Holden - Brightoak pasture
             [("09dc4ede-0e51-42d2-9db8-9b61c697d3b5", 360)] = new[] { new Vector3(-134.991f, 0.022f, -159.602f), new Vector3(-134.178f, 0.022f, -161.011f), new Vector3(-132.769f, 0.036f, -160.198f) },
             // Holden - Animal market
@@ -78,7 +78,7 @@ namespace Mirthwood.Echoes
             // Edgar - Brightoak evening watch
             [("cc970a0c-bfe9-4df0-8985-40de8344353a", 1140)] = new[] { new Vector3(-229.53f, 0.033f, -71.828f), new Vector3(-227.768f, 0.054f, -72.3f), new Vector3(-228.83f, 0.036f, -75.74f) },
             // Boggo - Crossroads Inn
-            [("8933a0cf-74d6-4553-943a-90347241b4d8", 840)] = new[] { new Vector3(514.757f, 3.102f, -133.313f), new Vector3(514.28f, 3.102f, -133.52f) },
+            [("8933a0cf-74d6-4553-943a-90347241b4d8", 720)] = new[] { new Vector3(514.757f, 3.102f, -133.313f), new Vector3(514.28f, 3.102f, -133.52f) },
             // Helen - Crossroads bakery
             [("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", 420)] = new[] { new Vector3(505.722f, 3.102f, -134.817f), new Vector3(506.451f, 3.102f, -136.428f), new Vector3(505.042f, 3.102f, -137.241f) },
             // Helen - Crossroads Inn
@@ -105,12 +105,16 @@ namespace Mirthwood.Echoes
             [("69a8c67e-a7e5-43de-bef2-4f3dbc1adfda", 1140)] = new[] { new Vector3(932.611f, 4.1f, 138.878f), new Vector3(930.504f, 4.14f, 139.155f), new Vector3(931.94f, 4.142f, 137.518f) },
             // Leif - Greyshore hunting ground
             [("f40a8998-d07a-4bdc-914c-efcd1e52865f", 360)] = new[] { new Vector3(877.68f, 3.902f, 79.52f), new Vector3(876.372f, 4.022f, 78.366f), new Vector3(877.195f, 3.977f, 78.663f) },
+            // Pascal - Greyshore inn
+            [("6d057304-03da-4ace-bcdc-7240264f6a86", 720)] = new[] { new Vector3(941.12f, 4.142f, 146.43f), new Vector3(940.62f, 4.142f, 146.4f) },
             // Pascal - Greyshore woodland
             [("6d057304-03da-4ace-bcdc-7240264f6a86", 420)] = new[] { new Vector3(839.42f, 4.099f, 70.91f), new Vector3(838.28f, 4.241f, 69.91f), new Vector3(840.56f, 4.326f, 69.91f) },
             // Sybilla - Greyshore farm stores
             [("3000574f-d422-4c4f-82d1-16d37ba174aa", 540)] = new[] { new Vector3(970.5f, 4.033f, 137.5f), new Vector3(969.5f, 4.028f, 137.5f), new Vector3(971.5f, 4.042f, 136.5f) },
             // Ivar - Ashmire Inn
             [("b15af348-94bd-4ae7-be07-c2c231263bbf", 720)] = new[] { new Vector3(213.273f, 1.902f, -228.693f), new Vector3(211.727f, 1.902f, -228.693f), new Vector3(214.235f, 1.902f, -229.128f) },
+            // Petra - Ashmire Inn
+            [("e84a4f59-1626-40c8-95c6-7336be1d6a34", 720)] = new[] { new Vector3(213.75f, 1.902f, -228.95f), new Vector3(210.74f, 1.902f, -228.95f) },
             // Petra - Ashmire herb patch
             [("e84a4f59-1626-40c8-95c6-7336be1d6a34", 480)] = new[] { new Vector3(247.019f, -0.689f, -203.063f), new Vector3(249.161f, -0.175f, -201.457f), new Vector3(246.1f, -0.382f, -199.582f) },
             // Peppin - Ashmire ore field

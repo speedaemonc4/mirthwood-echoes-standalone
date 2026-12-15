@@ -19,26 +19,40 @@ namespace Mirthwood.Echoes
         {
             public string Key, Text, Voice;
             public int Pitch;
+            public readonly int Frame=Time.frameCount;
+            public ConversationSpeech Owner;
+            public Transform Anchor;
+            public Func<bool> Visible;
+            public IEnumerator Steps;
+            public bool Playing;
+            public UnityWebRequest Request;
+
+            public bool Eligible()
+            {
+                if (!Owner.voicesEnabled()) return false;
+                if (Playing) return true;
+                if (!ReferenceEquals(Anchor,null) && (!Anchor || !Anchor.gameObject.activeInHierarchy)) return false;
+                return Visible == null || Visible();
+            }
             public bool ShowPlaceholder;
             public Action<string,bool> Draw;
         }
-        readonly Plugin host;
+        // Keep insertion order for equal distances. The plugin advances one iterator per frame.
+        // A synthesized line can wait at its first clip without losing its response or place.
+        static readonly List<Line> queue = new List<Line>();
+        static Line active;
+        internal static bool Pending => queue.Count != 0;
         readonly string speechAddress;
         readonly Func<bool> voicesEnabled;
-        readonly Queue<Line> waiting = new Queue<Line>();
         readonly Dictionary<string,string> offered = new Dictionary<string,string>();
-        Coroutine runner;
-        UnityWebRequest request;
-        Line current;
         Sound sound;
         Channel channel;
-        internal bool Busy => current != null || waiting.Count != 0;
+        internal bool Busy => queue.Exists(line => line.Owner == this);
         internal Action<JObject> Witness;
         internal string LastError {get;private set;}
 
         internal ConversationSpeech(Plugin host,string speechAddress="http://127.0.0.1:17841/api/voices/speech",Func<bool> voicesEnabled=null)
         {
-            this.host = host;
             this.speechAddress = speechAddress;
             this.voicesEnabled = voicesEnabled ?? (() => Plugin.Voices?.Enabled == true);
         }
@@ -51,9 +65,9 @@ namespace Mirthwood.Echoes
                 if (text==previous) return;
                 offered[key]=text;
                 // A recovered final receipt owns the text. Update an unsaid line in place.
-                foreach(var pending in waiting)
-                    if(pending.Key==key){pending.Text=text;pending.Draw=draw;return;}
-                if(current?.Key==key)Stop();
+                var pending=queue.Find(line=>line.Owner==this && line.Key==key);
+                if(pending!=null && pending.Steps==null){pending.Text=text;pending.Draw=draw;return;}
+                if(pending!=null)Remove(pending,false);
                 draw?.Invoke(text,false);return;
             }
             offered.Add(key,text);
@@ -65,29 +79,76 @@ namespace Mirthwood.Echoes
             }
             string voice = cast.Select(speaker,out int pitch);
             if (voice == null) { draw?.Invoke(text,false); return; }
-            waiting.Enqueue(new Line { Key=key, Text=text, Voice=voice, Pitch=pitch, Draw=draw, ShowPlaceholder=showPlaceholder });
-            if (runner == null) runner = host.StartCoroutine(Drain());
+            // Echoes owns captions when a native display mirrors the same utterance.
+            var mirror=queue.Find(line=>line.Visible!=null && line.Anchor==speaker.transform && line.Text==text);
+            if(mirror!=null)
+            {
+                if(mirror.Playing){draw?.Invoke(text,false);return;}
+                Remove(mirror,false);
+            }
+            queue.Add(new Line { Owner=this, Anchor=speaker.transform, Key=key, Text=text, Voice=voice,
+                Pitch=pitch, Draw=draw, ShowPlaceholder=showPlaceholder });
         }
 
-        IEnumerator Drain()
+        internal void OfferNative(Character speaker,string text,Func<bool> visible,Transform anchor)
         {
-            // Let StartCoroutine publish its handle even when a local request fails immediately.
-            yield return null;
-            while (waiting.Count > 0)
+            if(speaker && queue.Exists(line=>line.Visible==null && line.Anchor==speaker.transform && line.Text==text))return;
+            int pitch=0;
+            string voice=speaker ? Plugin.Voices.Select(speaker,out pitch) : null;
+            queue.Add(new Line { Owner=this, Anchor=speaker ? speaker.transform : anchor, Visible=visible,
+                Text=text, Voice=voice ?? "narrator", Pitch=voice==null ? 0 : pitch });
+            Plugin.Voices.StopPlayingReactions();
+        }
+
+        static Line Nearest()
+        {
+            var player=PlayerCharacterController.Instance;
+            Line nearest=null;
+            float best=float.PositiveInfinity;
+            foreach(var line in queue)
             {
-                current = waiting.Dequeue();
-                if (voicesEnabled())
-                    yield return Speak(current);
-                current.Draw?.Invoke(current.Text,false);
-                current = null;
+                float distance=player && line.Anchor
+                    ? (player.transform.position-line.Anchor.position).sqrMagnitude
+                    : float.PositiveInfinity;
+                if(nearest==null || distance<best){nearest=line;best=distance;}
             }
-            runner = null;
+            return nearest;
+        }
+
+        internal static void Tick()
+        {
+            if(!Pending)return;
+            // A mute also reveals queued Echoes captions. Native captions belong to the game.
+            for(int i=0;i<queue.Count;)
+            {
+                var line=queue[i];
+                try { if(line.Eligible()){i++;continue;} }
+                catch(Exception e){line.Owner.LastError=e.GetBaseException().Message;}
+                Remove(line,true);
+            }
+            if(!Pending)return;
+            if(active==null)
+            {
+                var candidate=Nearest();
+                // Native displays need a layout frame. Let same-frame observations join
+                // an Echoes delivery before committing to the first synthesis request.
+                if(candidate.Frame==Time.frameCount && candidate.Visible==null)return;
+                active=candidate;
+            }
+            var next=active;
+            try
+            {
+                if(next.Steps==null)next.Steps=next.Owner.Speak(next);
+                if(next.Steps.MoveNext())return;
+            }
+            catch(Exception e){next.Owner.LastError=e.GetBaseException().Message;}
+            Remove(next,true);
         }
 
         IEnumerator Speak(Line line)
         {
             if(line.ShowPlaceholder)line.Draw?.Invoke("…",true);
-            request = NativeConversation.Post(speechAddress,
+            var request = line.Request = NativeConversation.Post(speechAddress,
                 new {voice=line.Voice,text=line.Text});
             request.timeout = 40;
             var operation = request.SendWebRequest();
@@ -100,8 +161,11 @@ namespace Mirthwood.Echoes
             }
             else if(operation.isDone)LastError=NativeConversation.Error(request,"Speech request returned HTTP "+request.responseCode);
             if (!operation.isDone) request.Abort();
-            request.Dispose(); request = null;
+            request.Dispose(); line.Request = null;
             if (parts == null) yield break;
+            // Re-rank after synthesis, immediately before starting audio. Never preempt a
+            // playing line, including gaps between its narration and speech clips.
+            if(Nearest()!=line){active=null;yield return null;}
             foreach (var part in parts)
             {
                 if (!voicesEnabled()) yield break;
@@ -110,6 +174,7 @@ namespace Mirthwood.Echoes
                 try { bytes = Convert.FromBase64String((string)part["audio"] ?? ""); }
                 catch (FormatException) { yield break; }
                 if (!(part["cues"] is JArray cues) || !StartClip(bytes,pitch)) yield break;
+                line.Playing=true;
                 int next=0, observed=0, lastEnd=0;
                 uint furthest=0;
                 float appliedPitch=0,mixPeak=0;
@@ -170,16 +235,31 @@ namespace Mirthwood.Echoes
             if (channel.hasHandle()) { channel.stop(); channel=default; }
             if (sound.hasHandle()) { sound.release(); sound=default; }
         }
+        static void Remove(Line line,bool reveal)
+        {
+            if(!queue.Remove(line))return;
+            if(active==line)active=null;
+            var owner=line.Owner;
+            if(line.Request!=null)
+            {
+                line.Request.Abort();line.Request.Dispose();line.Request=null;
+            }
+            if(line.Playing)owner.ReleaseClip();
+            if(reveal)
+            {
+                try { line.Draw?.Invoke(line.Text,false); }
+                catch(Exception e){owner.LastError=e.GetBaseException().Message;}
+            }
+        }
+
         internal void Stop(bool reveal=false)
         {
-            if (runner!=null) { host.StopCoroutine(runner); runner=null; }
-            if (request!=null) { request.Abort(); request.Dispose(); request=null; }
-            ReleaseClip();
-            if (reveal) {
-                current?.Draw?.Invoke(current.Text,false);
-                foreach(var line in waiting) line.Draw?.Invoke(line.Text,false);
-            }
-            current=null; waiting.Clear();
+            foreach(var line in queue.FindAll(item=>item.Owner==this))Remove(line,reveal);
+        }
+
+        internal static void Reset()
+        {
+            while(Pending)Remove(queue[0],false);
         }
     }
 }
