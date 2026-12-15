@@ -43,6 +43,10 @@ namespace Mirthwood.Echoes
         static readonly List<Line> queue = new List<Line>();
         static Line active;
         internal static bool Pending => queue.Count != 0;
+        // The last spoken line can outlive its resident session or its native board.
+        static float finishedAt = float.NegativeInfinity;
+        static bool BetweenSpeakers => Time.unscaledTime - finishedAt < .48f;
+        internal static bool WaitingForSpeech => Pending || BetweenSpeakers;
         readonly string speechAddress;
         readonly Func<bool> voicesEnabled;
         readonly Dictionary<string,string> offered = new Dictionary<string,string>();
@@ -192,6 +196,7 @@ namespace Mirthwood.Echoes
                 queueMs=Math.Max(0,Elapsed()-captionMs);
             var stream=line.Stream??=new LiveSpeech(speechAddress,line.Voice,line.Text);
             int consumed=0;
+            float resumeAt=float.NegativeInfinity;
             JArray fallback=null;
             while(voicesEnabled())
             {
@@ -227,6 +232,10 @@ namespace Mirthwood.Echoes
                     part=fallback[consumed];
                     bytes=Convert.FromBase64String((string)part["audio"]??"");
                 }
+                // Prepare while the speaker takes a breath. Recheck visibility and
+                // proximity before playing a queued native remark after the pause.
+                while(Time.unscaledTime < resumeAt || (!line.Playing && line.Visible!=null && BetweenSpeakers))
+                    yield return null;
                 if(!line.Playing && Nearest()!=line){active=null;yield return null;}
                 int pitch=(bool?)part["narrated"]==true?0:line.Pitch;
                 consumed++;
@@ -265,6 +274,10 @@ namespace Mirthwood.Echoes
                     yield return null;
                 }
                 ReleaseClip();
+                // Wait only between sentence clips. Never delay the first or the end of a turn.
+                int end=(int)part["end"];
+                if(end>0 && end<=line.Text.Length && ".!?…".IndexOf(line.Text[end-1])>=0)
+                    resumeAt=Time.unscaledTime+.18f;
                 if (Witness != null)
                 using(var sha=SHA256.Create())
                     Witness(new JObject {["line"]=line.Key,["voice"]=(string)part["voice"],["pitch"]=pitch,
@@ -308,7 +321,7 @@ namespace Mirthwood.Echoes
                 line.Request.Abort();line.Request.Dispose();line.Request=null;
             }
             line.Stream?.Dispose();
-            if(line.Playing)owner.ReleaseClip();
+            if(line.Playing){owner.ReleaseClip();finishedAt=Time.unscaledTime;}
             if(reveal)
             {
                 try { line.Draw?.Invoke(line.Text,false); }
@@ -324,6 +337,7 @@ namespace Mirthwood.Echoes
         internal static void Reset()
         {
             while(Pending)Remove(queue[0],false);
+            finishedAt=float.NegativeInfinity;
             LiveSpeech.Shutdown();
         }
     }

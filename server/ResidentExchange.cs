@@ -57,6 +57,19 @@ public sealed partial class Conversation
         return allowed;
     }
 
+    static JsonObject ResidentPacket(string text,bool swift)
+    {
+        if(swift){
+            text=text.Trim().TrimStart('\uFEFF').TrimStart();
+            if(text.StartsWith("\"words\"",StringComparison.Ordinal) || text.StartsWith("\"topic\"",StringComparison.Ordinal))
+                text="{"+text+"}";
+            else text=SwiftEnvelope(text,true);
+        }
+        var options=new JsonDocumentOptions{AllowTrailingCommas=swift,AllowDuplicateProperties=false};
+        try{return JsonNode.Parse(text,documentOptions:options) as JsonObject??throw new UserError("Invalid resident reply.",502);}
+        catch(JsonException){throw new UserError("Invalid resident reply.",502);}
+    }
+
     async Task<JsonObject> GenerateResidentReply(JsonObject input,CancellationToken ct)
     {
         var target=input["target"]!;
@@ -111,16 +124,14 @@ public sealed partial class Conversation
         deadline.CancelAfter(TimeSpan.FromSeconds(18));
         var output=new StringBuilder();
         var opening=new OpeningAudio(speech,input,"words");
-        await providers.Generate(opt with {ReplyTokens=Math.Clamp(opt.ReplyTokens,96,160)},instructions+dispatch.Guidance,
+        var model=await providers.Generate(opt with {ReplyTokens=Math.Clamp(opt.ReplyTokens,96,160)},instructions+dispatch.Guidance,
             prompt.ToJsonString(),part=>{
                 if(output.Length+part.Length>1200)throw new UserError("Resident reply too long.",502);
                 output.Append(part);
                 opening.Observe(output,part,deadline.Token);
                 return Task.CompletedTask;
             },deadline.Token,dispatch:dispatch);
-        JsonObject answer;
-        try{answer=JsonNode.Parse(output.ToString()) as JsonObject??throw new UserError("Invalid resident reply.",502);}
-        catch(JsonException){throw new UserError("Invalid resident reply.",502);}
+        var answer=ResidentPacket(output.ToString(),opt.Provider=="ploofy" && model=="swift");
         if(answer["words"] is not JsonValue value || !value.TryGetValue<string>(out var raw) ||
             raw.Length>320 || raw.Any(char.IsControl))throw new UserError("Invalid resident speech.",502);
         string words=CharacterLine(raw.Trim(),me.S("name"),card),topic=answer.S("topic");

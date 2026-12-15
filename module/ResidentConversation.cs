@@ -249,6 +249,9 @@ namespace Mirthwood.Echoes
             // A previous caption, including a stock remark, owns its board through the fade.
             if(now > deadline) { Close(); return; }
             if(now < showAt || speaker.Speaking || listener.Speaking) return;
+            // Prepare the next line early, but hold its caption and native score together
+            // until the previous voice has finished, even if a different pair took over.
+            if(Plugin.Voices?.Enabled == true && ConversationSpeech.WaitingForSpeech) return;
             if(!Together()) { Close(); return; }
             reveal = new NativeSpeechCapture.Display();
             deadline = now + 2f;

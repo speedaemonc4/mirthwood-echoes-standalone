@@ -30,6 +30,15 @@ if(args is ["--swift-offline"]){
     foreach(string broken in new[]{"{\"say\":\"partial","{\"say\":\"Hello!\"} {\"say\":\"No.\"}","[ {\"say\":\"Hello!\"} ]","Service unavailable."}){
         try{Decode(broken);Check(false);}catch(TargetInvocationException e)when(e.InnerException is UserError){}
     }
+    var resident=type.GetMethod("ResidentPacket",BindingFlags.NonPublic|BindingFlags.Static)!;
+    JsonObject Pair(string json,bool swift=true)=>(JsonObject)resident.Invoke(null,new object[]{json,swift});
+    const string fields="\"words\":\"Best stay clear.\",\"topic\":\"Discourage\"";
+    foreach(var text in new[]{fields,"{"+fields+"}","~~~json\n{"+fields+",}\n~~~"})
+        Check((string)Pair(text)["words"]=="Best stay clear." && (string)Pair(text)["topic"]=="Discourage");
+    Check((string)Pair("{"+fields+"}",false)["topic"]=="Discourage");
+    foreach(var bad in new[]{"{"+fields,"[{"+fields+"}]","{"+fields+"} {}","{"+fields+",\"words\":\"Other\"}","..."})
+        try{Pair(bad);Check(false);}catch(TargetInvocationException e)when(e.InnerException is UserError){}
+    try{Pair(fields,false);Check(false);}catch(TargetInvocationException e)when(e.InnerException is UserError){}
     var body=new JsonObject{["say"]="Hello!",["cool"]="What is it?",["farewell"]="Be well."};
     Check(Lead(body.ToJsonString())=="Hello!");
     type.GetMethod("ExpandSwift",BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null,new object[]{body,"Hello!","Edvin"});
