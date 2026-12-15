@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
@@ -28,6 +29,7 @@ namespace Mirthwood.Echoes
             internal bool Offered, Retired;
             internal int Frame = Time.frameCount;
             internal CanvasGroup PendingBoard;
+            bool bound;
 
             // The native completion delegate identifies this show even when a later
             // bark reuses the same label, speaker and exact words.
@@ -37,17 +39,41 @@ namespace Mirthwood.Echoes
             {
                 if(Retired) return;
                 Retired = true;
-                if(PendingBoard && Label && Label.text == Source) PendingBoard.gameObject.SetActive(false);
+                if(PendingBoard && Label && SameCaption()) PendingBoard.gameObject.SetActive(false);
             }
 
-            internal bool Current() => !Retired && Label && Label.isActiveAndEnabled &&
-                (ReferenceEquals(Speaker,null) || Speaker) && Label.text == Source;
+            bool AwaitingLayout => Anchor && !bound && (Frame == Time.frameCount ||
+                Label.havePropertiesChanged || Label.textInfo.characterCount == 0);
 
-            internal bool Visible() => Current() && OnScreen(Label) && (Revealed == null || Revealed());
+            // World-space boards can rewrite the TMP source on first layout. Accept
+            // that representation once, only for the original rendered words.
+            // Track still retires every previous show, even for identical text.
+            bool SameCaption()
+            {
+                var current = Label.text;
+                if(bound || !Anchor || AwaitingLayout) return current == Source;
+                if(current != Source)
+                {
+                    var expected = Label.richText ? Regex.Replace(Source, @"<[^<>]+>", "") : Source;
+                    if(Plain(Label.GetParsedText()) != Plain(expected)) return false;
+                    Source = current;
+                }
+                bound = true;
+                return true;
+            }
+
+            static string Plain(string text) => (text ?? "").Replace("\r\n","\n").TrimEnd('\0','\u200b');
+
+            internal bool Current() => !Retired && Label && Label.isActiveAndEnabled &&
+                (ReferenceEquals(Speaker,null) || Speaker) && (AwaitingLayout || SameCaption());
+
+            internal bool Visible() => Current() && (!Anchor || bound) &&
+                OnScreen(Label) && (Revealed == null || Revealed());
         }
 
         static readonly List<Display> active = new List<Display>();
         static readonly Vector3[] corners = new Vector3[4];
+        static Camera[] cameras = new Camera[4];
         internal static bool TracksBoards { get; private set; }
 
         internal static void Install(Harmony harmony)
@@ -132,6 +158,24 @@ namespace Mirthwood.Echoes
             static void Postfix(TextMeshProUGUI __0) => Track(__0, null);
         }
 
+        static Camera BoardCamera(Canvas root, int layer)
+        {
+            // The canvas event camera can exclude the board layer. Project through
+            // a live camera drawing that layer to the same display, never a texture.
+            bool Draws(Camera camera) => camera && camera.isActiveAndEnabled &&
+                camera.cameraType == CameraType.Game && !camera.targetTexture &&
+                camera.targetDisplay == root.targetDisplay && (camera.cullingMask & (1 << layer)) != 0;
+
+            var eye = root.worldCamera;
+            if(Draws(eye)) return eye;
+            int count = Camera.allCamerasCount;
+            if(cameras.Length < count) cameras = new Camera[count];
+            count = Camera.GetAllCameras(cameras);
+            for(int i = 0; i < count; i++)
+                if(Draws(cameras[i])) return cameras[i];
+            return null;
+        }
+
         static bool OnScreen(TextMeshProUGUI label)
         {
             var canvas = label.canvas;
@@ -139,16 +183,12 @@ namespace Mirthwood.Echoes
                 label.canvasRenderer.GetInheritedAlpha() <= 0 || label.maxVisibleCharacters <= 0) return false;
             var root = canvas.rootCanvas;
             Camera eye = null;
-            if(root.renderMode != RenderMode.ScreenSpaceOverlay)
+            if(root.renderMode == RenderMode.WorldSpace)
             {
-                eye = root.worldCamera;
-                if(root.renderMode == RenderMode.WorldSpace)
-                {
-                    if(!eye) eye = Camera.main;
-                    if(!eye || !eye.isActiveAndEnabled || (eye.cullingMask & (1 << label.gameObject.layer)) == 0)
-                        return false;
-                }
+                eye = BoardCamera(root,label.gameObject.layer);
+                if(!eye) return false;
             }
+            else if(root.renderMode == RenderMode.ScreenSpaceCamera) eye = root.worldCamera;
             label.rectTransform.GetWorldCorners(corners);
             float left = float.MaxValue, bottom = float.MaxValue, right = float.MinValue, top = float.MinValue;
             foreach(var corner in corners)
