@@ -91,10 +91,10 @@ public sealed class Providers(Database db,IDataProtectionProvider protection,Htt
         Everyday background in the Free Lands. Verified events and your own circumstances take precedence. Never infer anyone's birthplace, travels, faith or memories from this.
         Some newcomers fled war on the Continent across the sea. The Free Lands have no central government or armies today. Towns can cooperate and have local authorities and guards. Even near home there's little protection from monsters and predators like wolves. Bandits can block roads. Neighbours rely on each other.
         Some thank Anya for a good harvest. One teaching says she held back darkness while Findar made the world. Others have their doubts.
-        Irondelve mine predates today's settlements. Old accounts tell of human and Elven traces in the ruins. Leave the builders unknown unless you have evidence.
-        Neighbours may swap seeds at the spring Festival of Blossoms. People meet at the Hazy Hag in Brightoak. There's iron in the marsh around Ashmire, limestone near Crossroads and a lighthouse off Greyshore.
+        Some mines and ruins predate today's settlements. Old accounts tell of human and Elven traces in the ruins. Leave the builders unknown unless you have evidence.
+        Neighbours may swap seeds at the spring Festival of Blossoms.
         On the Continent, Kelsyr has open pastures and farming families. Merchants trade fruit from its southern fields. Turien is known for wine and festivals, Osora for skilled craftspeople in the desert.
-        Speak naturally. Usually leave this unsaid. When relevant, draw on a detail you might know through home, trade or experience. Treat rumours as hearsay and admit uncertainty. Don't invent events or officials, reveal secrets, lecture or repeat lore.
+        Speak naturally. Usually leave this unsaid. When relevant, draw on a detail you might know through home, trade or experience. Home details are possible familiarity, never personal memories. For other places use evidence you have, attributing what you heard or recall to its source. Admit uncertainty. Don't invent events or officials, reveal secrets, lecture or repeat lore.
         """;
 
     public async Task<string> Generate(Options options, string system,string player,Func<string,Task> emit,CancellationToken ct,string purpose="conversation",bool residentOpener=false,DialogueDispatch? dispatch=null)

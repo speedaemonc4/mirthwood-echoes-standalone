@@ -81,10 +81,13 @@ def check_recall(world, say, resident, twin):
         assert ready["state"] == "ready" and api("/api/dialogue/prepare", packet) == ready
         calls = [c for c in Model.calls[start:] if c["messages"][1]["content"] == words]
         assert len(calls) == 1
+        prompt = calls[0]["messages"][0]["content"]
+        assert ("Hazy Hag" in prompt) == (actor == resident)
+        assert ("marsh around Ashmire" in prompt) == (actor == twin)
         if reply:
             assert api("/api/dialogue/finish", dict(packet, reaction="neutral"))["state"] == "complete"
             return packet["id"]
-        prompt = calls[0]["messages"][0]["content"].split("\nRecall: ", 1)[1]
+        prompt = prompt.split("\nRecall: ", 1)[1]
         return json.JSONDecoder().raw_decode(prompt)[0].get("conversationRecaps", [])
 
     lantern = "Where did you hide the amber lantern?"
@@ -142,6 +145,22 @@ def check(root, model):
     saves.mkdir()
     created = "2025-01-02T12:00:00"
     slot = fixture_save(saves, 0, created).rename(saves / "slot0.savegame")
+    # Same scene and player throughout. The two Millers even share a native ID.
+    save = json.loads(slot.read_bytes())
+    rows = save["saveData"]
+    west = next(row for row in rows if row["guid"].startswith("West-NPC-NPCController"))
+    data = json.loads(west["data"])
+    data["characterInfo"]["town"] = 3
+    west["data"] = json.dumps(data)
+    for owner, town in (("Coast", 2), ("Plains", 1), ("Unknown", None), ("Invalid", 99), ("Conflict", 0)):
+        info = dict(name=owner, id=owner)
+        if town is not None:
+            info["town"] = town
+        data = dict(characterInfo=info)
+        if owner == "Conflict":
+            data["characterData"] = dict(info, town=3)
+        rows.append(dict(west, guid=f"{owner}-NPCController-abc", data=json.dumps(data)))
+    slot.write_text(json.dumps(save))
     original = slot.read_bytes()
     (saves / "Slot9999999999.savegame").write_text("ignore invalid slot")
     with start(root) as child:
@@ -204,7 +223,9 @@ def check(root, model):
         assert api("/api/dialogue", line)[-1]["type"] == "done"
         assert api("/api/dialogue", line)[-1]["cached"]
         assert len(Model.calls) == 1
+        assert "Hazy Hag" in Model.calls[0]["messages"][0]["content"]
         check_quest_guards(api, Model, say, twin, print)
+        assert "Hazy Hag" in json.loads(Model.calls[1]["messages"][1]["content"])["resident"]["homeDetail"]
         group = dict(campaign=campaign, actor=a, audience=[a,twin], session=str(uuid.uuid4()))
         for bad in [False, {"speech":"test"}, "x"*651]:
             Model.samples["group speaker"] = json.dumps(dict(words=bad, ownTopic="Small Talk"))
@@ -212,17 +233,30 @@ def check(root, model):
         Model.samples["group speaker"] = json.dumps(dict(words="Hello there.", to=twin, ownTopic="Small Talk", farewell="x"*1205))
         result = api("/api/dialogue/group", group)
         assert result["to"] == twin and result["words"] == "Hello there." and result["farewell"] == ""
+        assert "Hazy Hag" in json.loads(Model.calls[-1]["messages"][1]["content"])["you"]["homeDetail"]
+        Model.samples["group speaker"] = json.dumps(dict(words="Hello.", to=a, ownTopic="Small Talk"))
+        for speaker, detail in ((twin, "Ashmire"), (roster["Coast"], "Greyshore"), (roster["Plains"], "Crossroads"),
+                                (roster["Unknown"], None), (roster["Invalid"], None), (roster["Conflict"], None)):
+            api("/api/dialogue/group", dict(group, actor=speaker, audience=[a, speaker], session=str(uuid.uuid4())))
+            messages = Model.calls[-1]["messages"]
+            context = json.loads(messages[1]["content"])
+            assert context["yourKey"] == speaker and "Hazy Hag" not in str(messages)
+            if detail:
+                assert detail in context["you"]["homeDetail"]
+            else:
+                assert "homeDetail" not in context["you"] and "town" not in context["you"]
         Model.samples["passing speaker"] = "Good morning."
         address = dict(id=str(uuid.uuid4()), target=dict(world=world, owner="East-NPC", nativeId="twin"),
                        card="Small Talk", cue="Greet the player.")
         assert api("/api/dialogue/address", address)["line"] == "Good morning."
+        assert "Hazy Hag" in json.loads(Model.calls[-1]["messages"][1]["content"])["resident"]["homeDetail"]
         check_recall(world, say, a, twin)
         # Exercise a non-dialogue request even if no asynchronous recap ran.
         story = api(f"/api/saves/{campaign}/characters/{a}/backstory", {})
         assert story["model"] == "journal"
         heading = "Everyday background in the Free Lands"
         details = ("no central government or armies", "little protection from monsters and predators",
-                   "Anya", "Irondelve", "Ashmire", "Kelsyr")
+                   "Anya", "Elven", "Kelsyr")
         for call in Model.calls:
             system, user = call["messages"]
             expected = 0 if call["model"] == "journal" else 1
@@ -232,6 +266,7 @@ def check(root, model):
                 background, separator, instructions = system["content"].partition("\n\n")
                 assert separator and instructions and background.startswith(heading)
                 assert all(detail in background for detail in details)
+                assert not any(place in background for place in ("Hazy Hag", "Brightoak", "Ashmire", "Crossroads", "Greyshore"))
         print("PASS shared world background in dialogue only, excluded from journal")
         assert slot.read_bytes() == original
         print("PASS save import, oversized slot ignored, dialogue replay, group recipient and malformed speech")

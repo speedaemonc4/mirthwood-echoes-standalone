@@ -81,7 +81,23 @@ public sealed partial class Conversation(Database db,Providers providers,Charact
         if(actor.S("kind") is not ("NPC" or "Child" or "Replacement"))throw new UserError("Dialogue is available for living NPCs.",409);
         int d=acceptedDay??LiveDay(campaign)??actor.I("day");
         if(d<0)throw new UserError("Load the save in Mirthwood to supply its current calendar day.",409);
-        return(native.Describe(actor),d);
+        var profile=native.Describe(actor);
+        // Only the current speaker's own controller establishes home. Registry entries can contradict it.
+        var raw=actor["raw"];
+        var data=raw?["controller"]?["data"] as JsonObject;
+        var info=(data?["characterInfo"]??data?["characterData"]) as JsonObject;
+        var town=info?["town"];
+        static JsonNode? Alternate(JsonObject? row)=>(row?["characterData"] as JsonObject)?["town"];
+        bool Conflicts(JsonNode? other)=>other!=null && !JsonNode.DeepEquals(other,town);
+        bool recorded=town is JsonValue value && (value.TryGetValue<int>(out int id) && id is >=0 and <=3 ||
+            value.TryGetValue<string>(out var label) && label==profile.S("town") &&
+            label is "Brightoak" or "Ashmire" or "Crossroads" or "Greyshore");
+        if(!recorded ||
+            Conflicts(Alternate(data)) ||
+            raw?["registry"] is JsonArray entries && entries.Any(e=>e?["data"] is JsonObject record &&
+                (Conflicts(record["town"]) || Conflicts(Alternate(record)))))
+            profile.Remove("town");
+        return(profile,d);
     }
     public async Task<JsonNode> Recall(string c,string a,int day,Options opt,string question,bool scoped=false,Guid? head=null,int recentTurns=2,bool includeVoicedCues=false,bool relatedSpeech=false,bool groupOnly=false,string? topics=null,string[]? audience=null,string currentSpeaker="player",JsonObject? awareness=null,(string Load,JsonObject Scene)? privateObservation=null)
     {

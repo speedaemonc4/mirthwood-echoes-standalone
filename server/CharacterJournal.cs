@@ -195,6 +195,14 @@ public sealed class CharacterJournal(Database db, NativeProfile native, Provider
     public async Task<JsonObject> DialogueProfile(string c,string a,int day,JsonObject p,bool scoped=false,Guid? head=null)
     {
         var facts=NativeProfile.Grounding(p);
+        string? local=facts.S("town") switch {
+            "Brightoak"=>"People meet at the Hazy Hag in Brightoak.",
+            "Ashmire"=>"There is iron in the marsh around Ashmire.",
+            "Crossroads"=>"There is a limestone quarry near Crossroads.",
+            "Greyshore"=>"There is a lighthouse off Greyshore.",
+            _=>null
+        };
+        if(local!=null)facts["homeDetail"]=local;
         var growth=await Growth(c,a,day,p,scoped,head);
         facts["developments"]=JsonSerializer.SerializeToNode(growth["axes"]!.AsArray().Where(x=>x?["toward"]!=null)
             .Select(x=>x.S("label")+" tending toward "+x.S("toward")));
