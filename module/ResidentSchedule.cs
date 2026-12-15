@@ -42,6 +42,7 @@ namespace Mirthwood.Echoes
         {
             if (Npc.Assembly.ManifestModule.ModuleVersionId != new Guid("aa3dd028-9e0e-4e48-bb04-aae42a4099c4")) return;
             hooks.CreateClassProcessor(typeof(Routine)).Patch();
+            hooks.CreateClassProcessor(typeof(RouteOwner)).Patch();
             hooks.CreateClassProcessor(typeof(Meal)).Patch();
             hooks.CreateClassProcessor(typeof(Admission)).Patch();
             hooks.CreateClassProcessor(typeof(Arrival)).Patch();
@@ -85,6 +86,7 @@ namespace Mirthwood.Echoes
 
             static BehaviorTreeBuilder AddDuty(BehaviorTreeBuilder builder, NPCController npc)
             {
+                if (Duties.TryGetValue(npc, out var previous)) previous.RestoreDistance();
                 Duties.Remove(npc);
                 var duty = new Duty(npc);
                 Duties.Add(npc, duty);
@@ -103,6 +105,25 @@ namespace Mirthwood.Echoes
             static void Postfix(NPCController __instance, BehaviorTree ____behaviorTree)
             {
                 if (Duties.TryGetValue(__instance, out var duty)) duty.Tree = ____behaviorTree;
+            }
+        }
+
+        // Quest, household and combat takeovers can suspend the ordinary tree
+        // without another Tick. Return the agent setting before native movement.
+        [HarmonyPatch]
+        static class RouteOwner
+        {
+            static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(Npc, "Update");
+                yield return AccessTools.Method(Npc, "OnDisable");
+            }
+
+            static void Prefix(NPCController __instance, System.Reflection.MethodBase __originalMethod)
+            {
+                if (!Duties.TryGetValue(__instance, out var duty) || !duty.PrecisionWalk) return;
+                if (__originalMethod.Name == "OnDisable" || !Solo || !Ordinary(__instance, out _) ||
+                    !Safe(__instance) || !duty.OwnsPath) duty.RestoreDistance();
             }
         }
 
@@ -128,7 +149,7 @@ namespace Mirthwood.Echoes
             Shift current;
             string session;
             internal Shift Assignment => arrived && session == NativeCues.Session && agent &&
-                agent.isActiveAndEnabled && agent.isOnNavMesh ? current : null;
+                agent.isActiveAndEnabled && agent.isOnNavMesh && !agent.pathPending && !agent.hasPath ? current : null;
             bool arrived;
             int day;
             System.Random random;
@@ -146,10 +167,22 @@ namespace Mirthwood.Echoes
                 agent = npc.GetComponent<NavMeshAgent>();
             }
 
+            float previousDistance;
+            internal bool PrecisionWalk { get; private set; }
+            internal bool OwnsPath => walking && agent && agent.isActiveAndEnabled && agent.isOnNavMesh &&
+                (agent.destination - destination).sqrMagnitude < .04f;
+
+            internal void RestoreDistance()
+            {
+                if (PrecisionWalk && agent && agent.stoppingDistance == .05f)
+                    agent.stoppingDistance = previousDistance;
+                PrecisionWalk = false;
+            }
+
             void Release()
             {
-                if (walking && agent && agent.isActiveAndEnabled && agent.isOnNavMesh &&
-                    (agent.destination - destination).sqrMagnitude < .04f) agent.ResetPath();
+                RestoreDistance();
+                if (OwnsPath) agent.ResetPath();
                 walking = false;
             }
 
@@ -173,7 +206,7 @@ namespace Mirthwood.Echoes
                 int today = Mathf.FloorToInt(DayNightCycle.Instance.Now);
                 if (session != NativeCues.Session || current != job || day != today) {
                     if (session == NativeCues.Session) Release();
-                    else walking = false;
+                    else { RestoreDistance(); walking = false; }
                     session = NativeCues.Session;
                     arrived = false;
                     day = today;
@@ -185,9 +218,8 @@ namespace Mirthwood.Echoes
                     next = 0;
                 }
                 if (job == null) return TaskStatus.Failure;
-                // These workplaces have native quest listeners. Never activate either site.
-                if (job.RegisterId == "Lonely Plains-Storefront Base-92574" ||
-                    job.RegisterId == "Brightoak-Storefront Base Blacksmith-67355") {
+                // Wait for the actual counter, including its native quest activation.
+                if (job.Serves) {
                     if (!site && Time.time >= nextSiteCheck) {
                         nextSiteCheck = Time.time + 5;
                         site = Counter(job.RegisterId);
@@ -222,7 +254,8 @@ namespace Mirthwood.Echoes
                     agent.pathStatus == NavMeshPathStatus.PathComplete && agent.remainingDistance > agent.stoppingDistance + .1f))
                     return TaskStatus.Continue;
                 var feet = npc.transform.position;
-                var near = (feet - point).sqrMagnitude <= 4f && SpeakerPerception.SameWorkFloor(feet, point);
+                bool near = job.Serves ? AtCounter(npc, job, feet, site.transform.position) :
+                    (feet - point).sqrMagnitude <= 4f && SpeakerPerception.SameWorkFloor(feet, point);
                 if (walking) {
                     Release();
                     if (!near) { arrived = false; Retry(); return TaskStatus.Continue; }
@@ -230,23 +263,36 @@ namespace Mirthwood.Echoes
                 arrived = near;
                 if (near) {
                     failures = 0;
+                    if (job.Serves) {
+                        // Hold the till. Native Talk can still turn the resident.
+                        next = Time.time + .5f;
+                        GroupGathering.Face(npc, site.transform.position);
+                        return TaskStatus.Continue;
+                    }
                     // At the authored resource area let the native work selector equip
                     // tools, search for resources and finish its own action.
                     if (NativeWork) return TaskStatus.Failure;
                     next = Time.time + random.Next(8, 23);
                     if (random.Next(5) < 3) return TaskStatus.Continue;
                 }
-                // Spread colleagues around shared posts and try different sides of a blocked prop.
-                float angle = (float)(random.NextDouble() * 2 * Math.PI);
-                float radius = near ? .8f : .55f + failures * .35f;
-                point += new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;
+                if (!job.Serves) {
+                    float angle = (float)(random.NextDouble() * 2 * Math.PI);
+                    float radius = near ? .8f : .55f + failures * .35f;
+                    point += new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;
+                }
                 if (!near) next = Time.time + .5f;
                 var path = new NavMeshPath();
-                if (!NavMesh.SamplePosition(point, out var hit, near ? .35f : .75f, agent.areaMask) ||
+                if (!NavMesh.SamplePosition(point, out var hit, job.Serves ? .32f : near ? .35f : .75f, agent.areaMask) ||
+                    (job.Serves && !AtCounter(npc, job, hit.position, site.transform.position)) ||
                     Mathf.Abs(hit.position.y - point.y) > .8f || !SpeakerPerception.SameWorkFloor(Point(job), hit.position) ||
                     !agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete || !agent.SetPath(path)) {
                     Retry();
                     return TaskStatus.Continue;
+                }
+                if (job.Serves && agent.stoppingDistance > .05f) {
+                    previousDistance = agent.stoppingDistance;
+                    agent.stoppingDistance = .05f;
+                    PrecisionWalk = true;
                 }
                 agent.isStopped = false;
                 destination = hit.position;
@@ -384,14 +430,30 @@ namespace Mirthwood.Echoes
                 if (!Ordinary(worker, out var duty) || duty.Assignment != shift) return false;
             } else if (shift.ResidentId != "41e8f724-3eca-486a-9910-a108e4b51bcb" &&  // Clifford
                        shift.ResidentId != "92f14ad3-3d00-414b-a341-0d3316c6e7b1") return false; // Clayton
-            var feet = worker.transform.position;
-            return AtCounter(feet, counter) && SpeakerPerception.SameWorkFloor(feet, counter);
+            return AtCounter(worker, shift, worker.transform.position, counter);
         }
 
-        internal static bool AtCounter(Vector3 feet, Vector3 counter)
+        // The register origin may be embedded in furniture or above the floor.
+        // Check the assigned spot, then the clear space above the customer edge.
+        static bool AtCounter(NPCController worker, Shift shift, Vector3 feet, Vector3 counter)
         {
-            var d = feet - counter;
-            return Math.Abs(d.y) <= 1.25f && d.x*d.x + d.z*d.z <= 16;
+            Vector3 post = Point(shift);
+            if ((feet - post).sqrMagnitude > .16f || Mathf.Abs(counter.y - feet.y) > 1.15f) return false;
+            counter.y = post.y;
+            if ((post - counter).sqrMagnitude > 4.84f || !SpeakerPerception.SameWorkFloor(feet, post) ||
+                !SpeakerPerception.SameWorkFloor(post, counter)) return false;
+
+            foreach (var obstacle in Physics.OverlapCapsule(feet + Vector3.up * .38f, feet + Vector3.up * 1.1f,
+                .32f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) {
+                if (obstacle.GetComponentInParent<NPCController>() != worker) return false;
+            }
+            var ray = counter - feet;
+            if (ray.magnitude <= .3f) return false;
+            foreach (var hit in Physics.RaycastAll(feet + Vector3.up * 1.4f, ray.normalized, ray.magnitude - .3f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) {
+                if (!hit.collider.GetComponentInParent<Character>()) return false;
+            }
+            return true;
         }
 
         static string Stamp(int minute) => $"{minute / 60:00}:{minute % 60:00}";

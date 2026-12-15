@@ -35,35 +35,36 @@ namespace Mirthwood.Echoes
         }
 
         // Steam 1.2.8 world coordinates (X, elevation, Z). Site centres need a reachable
-        // floor sample. Runtime eligibility, quest state and physical attendance still apply.
+        // floor sample. Service coordinates are individual standing spots beside the
+        // till, including the authored stationary placements of Clifford and Clayton.
         // Character IDs are opaque strings, including Isolda's non-GUID identifier.
         internal static readonly Shift[] Shifts =
         {
             // Brightoak
             new Shift("2bd29d3b-f548-4823-8b24-300b063a3a3e", "Bentley", "Merchant", "General store",
-                9, 14, -167.01f, 0.5f, -126.34f, "Brightoak-Storefront General Variant-be514"),
+                9, 14, -167.62f, -0.04f, -124.6f, "Brightoak-Storefront General Variant-be514"),
             new Shift("1e4458b5-3626-4487-8030-f7ce3bf95cc2", "Farrah", "Relief merchant", "General store",
-                12, 17, -167.01f, 0.5f, -126.34f, "Brightoak-Storefront General Variant-be514"),
+                12, 17, -166.4f, -0.04f, -124.6f, "Brightoak-Storefront General Variant-be514"),
             new Shift("41e8f724-3eca-486a-9910-a108e4b51bcb", "Clifford", "Bartender", "Bog & Briar",
-                12, 18, -172.24f, -0.06f, -101.6f, "Brightoak-Storefront Inn Variant-13639"),
+                12, 18, -172.034f, 0.009f, -102.324f, "Brightoak-Storefront Inn Variant-13639"),
             new Shift("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", "Meriel", "Herbalist", "Brightoak herb patch",
                 8, 12, -151.72f, -0.06f, -133.12f),
             new Shift("efe1fb7e-0dc8-4471-bff3-7ba370189ca0", "Meriel", "Cordial server", "Bog & Briar",
-                17, 22, -174.06f, 0f, -102.6f, "Brightoak-Storefront Inn Variant-13639"),
+                17, 22, -173.61f, -0.06f, -102.05f, "Brightoak-Storefront Inn Variant-13639"),
             new Shift("16ffcde3-d58f-47c8-b29d-465748938b27", "Allura", "Bard", "Bog & Briar common room",
                 18, 21, -166.75f, 0.08f, -102.59f),
             new Shift("f7ed17bb-acd4-45ba-a050-96eb2950972a", "Lena", "Host", "Hazy Hag",
-                12, 18, -141.13f, 0f, -142.46f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
+                12, 18, -141.3f, 0.03f, -141.84f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
             new Shift("3c4867ad-37cf-405f-9fa9-12d8043e20b6", "Nicolas", "Taproom server", "Hazy Hag",
-                17, 22, -141.13f, 0f, -142.46f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
+                17, 22, -140.05f, 0.03f, -141.84f, "Brightoak-Storefront Inn Variant (1)-d1dc2"),
             new Shift("09dc4ede-0e51-42d2-9db8-9b61c697d3b5", "Holden", "Rancher", "Brightoak pasture",
                 6, 8, -133.88f, -0.06f, -159.9f),
             new Shift("09dc4ede-0e51-42d2-9db8-9b61c697d3b5", "Holden", "Livestock trader", "Animal market",
-                9, 17, -111.09f, 0f, -150.52f, "Brightoak-Storefront Animals Variant-5003e"),
+                9, 17, -111.72f, 0f, -149.98f, "Brightoak-Storefront Animals Variant-5003e"),
             new Shift("8344e56d-74d7-4893-9d15-739eb647f0b2", "Kimberley", "Seed seller", "Seed market",
-                9, 17, -113.96f, 0.5f, -76.93f, "Brightoak-Storefront Seeds Variant-3f3ab"),
+                9, 17, -112.55f, 0.01f, -75.41f, "Brightoak-Storefront Seeds Variant-3f3ab"),
             new Shift("92f14ad3-3d00-414b-a341-0d3316c6e7b1", "Clayton", "Blacksmith", "Brightoak smithy",
-                9, 17, -203.06f, 0.1f, -151.77f, "Brightoak-Storefront Base Blacksmith-67355"),
+                9, 17, -203.06f, 0.097f, -151.77f, "Brightoak-Storefront Base Blacksmith-67355"),
             new Shift("998fa0a8-8bad-4e7f-b0e5-f64617e5b16a", "Eliza", "Seamstress", "Brightoak marketplace",
                 9, 16, -184f, 0f, -128.37f),
             new Shift("baf90f64-8586-401c-8ff8-e68ed4b70607", "Edvin", "Tax collector", "Brightoak market accounts",
@@ -75,9 +76,9 @@ namespace Mirthwood.Echoes
             new Shift("b9c0b849-9d66-4a51-9b13-f90d528eb52a", "Renoldus", "Poultry farmer", "Brightoak farm",
                 7, 15, -123.32f, -0.06f, -46.13f),
             new Shift("8e0e32ff-4c3f-4c75-af76-72a763a6f6ba", "Averil", "Seed seller", "Seed market",
-                9, 17, -113.96f, 0.5f, -76.93f, "Brightoak-Storefront Seeds Variant-3f3ab"),
+                9, 17, -112.55f, 0.01f, -76.59f, "Brightoak-Storefront Seeds Variant-3f3ab"),
             new Shift("1e211a6d-69cc-49a5-a351-7b6fa4852884", "Aldebrand", "Livestock trader", "Animal market",
-                9, 17, -111.09f, 0f, -150.52f, "Brightoak-Storefront Animals Variant-5003e"),
+                9, 17, -110.66f, 0f, -149.45f, "Brightoak-Storefront Animals Variant-5003e"),
             new Shift("850484d4-c912-4e3c-a8af-8a8d891be5c8", "Brigette", "Baker", "Brightoak bakehouse",
                 5, 11, -201.45f, -0.06f, -130.02f),
             new Shift("e76010ab-eedc-49b0-bc40-984d0fbc6987", "Hale", "Baker", "Brightoak bakehouse",
@@ -109,13 +110,13 @@ namespace Mirthwood.Echoes
 
             // Crossroads
             new Shift("8933a0cf-74d6-4553-943a-90347241b4d8", "Boggo", "Bartender", "Crossroads Inn",
-                14, 22, 515.67f, 2.93f, -133.79f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
+                14, 22, 515.53f, 3f, -133.52f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
             new Shift("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Helen", "Baker", "Crossroads bakery",
                 7, 11, 505.34f, 2.99f, -136.13f),
             new Shift("e4293d1d-dbfa-4e39-a2ac-1de65df0d8a4", "Helen", "Lunch server", "Crossroads Inn",
-                12, 15, 516.1f, 2.63f, -133.89f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
+                12, 15, 516.74f, 3f, -133.52f, "Lonely Plains-Storefront Inn Variant (2)-fb9fc"),
             new Shift("c86259bd-b51b-4592-b030-2ecf9e7ca040", "Anastasia", "Blacksmith", "Crossroads smithy",
-                9, 17, 534.79f, 3.59f, -136.9f, "Lonely Plains-Storefront Base Blacksmith-fa74c"),
+                9, 17, 533.74f, 3.01f, -136.75f, "Lonely Plains-Storefront Base Blacksmith-fa74c"),
             new Shift("6aa91e5d-d331-4d29-b829-0117be28281b", "Fiora", "Grower", "Crossroads fields",
                 7, 15, 514.21f, 2.99f, -152.63f),
             new Shift("7e82efb8-f64a-4ff5-b94e-d2d406e52507", "Milo", "Guard", "Crossroads east watch",
@@ -129,9 +130,9 @@ namespace Mirthwood.Echoes
             new Shift("ed8bee15-08c7-4895-b3c3-501a341034c9", "Anne", "Herbalist", "Greyshore herb patch",
                 8, 12, 895.62f, 4.1f, 85.86f),
             new Shift("ed8bee15-08c7-4895-b3c3-501a341034c9", "Anne", "Relief merchant", "Greyshore general store",
-                14, 17, 945.78f, 3.38f, 134.97f, "Stormreach Coast-Storefront General Variant (1)-d0f64"),
+                14, 17, 945.8f, 4.1f, 136.03f, "Stormreach Coast-Storefront General Variant (1)-d0f64"),
             new Shift("5b78bc75-6ae4-47ef-be10-56bc9277dd40", "Joan", "Bartender", "Greyshore inn",
-                12, 22, 942.98f, 4.04f, 146.58f, "Stormreach Coast-Storefront Inn Variant (2)-8d055"),
+                12, 22, 942.98f, 4.04f, 146.5f, "Stormreach Coast-Storefront Inn Variant (2)-8d055"),
             new Shift("69a8c67e-a7e5-43de-bef2-4f3dbc1adfda", "Hamlin", "Guard", "Greyshore town watch",
                 14, 19, 907.28f, 4.1f, 130.52f),
             new Shift("69a8c67e-a7e5-43de-bef2-4f3dbc1adfda", "Hamlin", "Guard", "Greyshore evening watch",
@@ -161,7 +162,7 @@ namespace Mirthwood.Echoes
 
             // Morwen Plains
             new Shift("0e2c84a3-ebda-441b-b852-f3a032b88938", "Morwen", "Remedy seller", "Morwen's shop",
-                9, 17, 409.89f, 0f, -88.93f, "Lonely Plains-Storefront Base-92574"),
+                9, 17, 410.04f, 0f, -87.63f, "Lonely Plains-Storefront Base-92574"),
 
             // Crimson Farms
             new Shift("79f7ebea-9c04-4d0d-8a7b-88f1fd602714", "Sigrid", "Grower", "Crimson Field Farms",
@@ -199,7 +200,7 @@ namespace Mirthwood.Echoes
 
             // Thieves' End
             new Shift("3257765f-a2b5-492f-a38c-6d691c065qwe", "Isolda", "Provision keeper", "Thieves' End store",
-                12, 18, 501.25f, 4.28f, 123.3f, "Foothills-Storefront Base-961d7"),
+                12, 18, 503.23f, 4f, 123.3f, "Foothills-Storefront Base-961d7"),
             new Shift("8344e56d-74d7-4893-9d15-739eb647f0c3", "Cedric", "Supply runner", "Camp stores",
                 9, 11, 468.44f, 4.05f, 126.76f),
             new Shift("6c7e18d6-a6a0-43dc-b602-69ae34e96833", "Trea", "Camp errands", "Camp common area",
