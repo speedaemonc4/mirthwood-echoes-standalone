@@ -93,7 +93,11 @@ namespace Mirthwood.Echoes
                 offered[key]=text;
                 // A recovered final receipt owns the text. Update an unsaid line in place.
                 var pending=queue.Find(line=>line.Owner==this && line.Key==key);
-                if(pending!=null && pending.Steps==null){pending.Text=text;pending.Draw=draw;return;}
+                if(pending!=null && pending.Steps==null){
+                    pending.Stream?.Dispose();
+                    pending.Stream=null;
+                    pending.Text=text;pending.Draw=draw;return;
+                }
                 if(pending!=null)Remove(pending,false);
                 draw?.Invoke(text,false);return;
             }
@@ -127,13 +131,14 @@ namespace Mirthwood.Echoes
             Plugin.Voices.StopPlayingReactions();
         }
 
-        static Line Nearest()
+        static Line Nearest(Line except=null)
         {
             var player=PlayerCharacterController.Instance;
             Line nearest=null;
             float best=float.PositiveInfinity;
             foreach(var line in queue)
             {
+                if(line==except)continue;
                 float distance=player && line.Anchor
                     ? (player.transform.position-line.Anchor.position).sqrMagnitude
                     : float.PositiveInfinity;
@@ -165,6 +170,14 @@ namespace Mirthwood.Echoes
             var next=active;
             try
             {
+                // Prepare at most one additional line while the current speaker is audible.
+                // Selection and visibility are checked again before its first clip.
+                if(next.Playing && next.Stream?.Done==true && !next.Stream.Failed && queue.Count>1 &&
+                    !queue.Exists(other=>other!=next && other.Stream!=null)){
+                    var following=Nearest(next);
+                    if(following!=null && following.Frame!=Time.frameCount && following.Steps==null)
+                        following.Stream=new LiveSpeech(following.Owner.speechAddress,following.Voice,following.Text);
+                }
                 if(next.Steps==null)next.Steps=next.Owner.Speak(next);
                 if(next.Steps.MoveNext())return;
             }
@@ -177,7 +190,7 @@ namespace Mirthwood.Echoes
             if(line.ShowPlaceholder)line.Draw?.Invoke("…",true);
             if(measuring!=null && line.Key==measuring+"/npc" && captionMs>=0)
                 queueMs=Math.Max(0,Elapsed()-captionMs);
-            var stream=line.Stream=new LiveSpeech(speechAddress,line.Voice,line.Text);
+            var stream=line.Stream??=new LiveSpeech(speechAddress,line.Voice,line.Text);
             int consumed=0;
             JArray fallback=null;
             while(voicesEnabled())
@@ -225,7 +238,7 @@ namespace Mirthwood.Echoes
                 line.Playing=true;
                 int next=0, observed=0, lastEnd=0;
                 uint furthest=0;
-                float appliedPitch=0,mixPeak=0;
+                float appliedPitch=0,mixPeak=0,clipStart=Time.realtimeSinceStartup,firstSignal=-1;
                 DSP meter=default;
                 if(Witness!=null){
                     channel.getPitch(out appliedPitch);
@@ -237,6 +250,7 @@ namespace Mirthwood.Echoes
                     {
                         if(meter.hasHandle()&&meter.getMeteringInfo(IntPtr.Zero,out var levels)==RESULT.OK&&levels.peaklevel!=null)
                             for(int ch=0;ch<levels.numchannels;ch++)mixPeak=Math.Max(mixPeak,levels.peaklevel[ch]);
+                        if(firstSignal<0 && mixPeak>0.0001f)firstSignal=Time.realtimeSinceStartup;
                         furthest = Math.Max(furthest,ms);
                         int previous = next;
                         while (next < cues.Count && (int)cues[next]["ms"] <= ms)
@@ -254,6 +268,7 @@ namespace Mirthwood.Echoes
                 if (Witness != null)
                 using(var sha=SHA256.Create())
                     Witness(new JObject {["line"]=line.Key,["voice"]=(string)part["voice"],["pitch"]=pitch,
+                        ["clipStart"]=clipStart,["firstSignal"]=firstSignal,["transport"]=fallback==null?"WebSocket":"HTTP",
                         ["channelPitch"]=appliedPitch,["mixPeak"]=mixPeak,["waveSha256"]=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-",""),
                         ["narrated"]=(bool)part["narrated"],["positionMs"]=(int)furthest,["captionSteps"]=observed,
                         ["wordCues"]=cues.Count,["timing"]=(string)part["timing"],

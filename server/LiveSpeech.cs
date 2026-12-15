@@ -99,7 +99,8 @@ internal static class DialogueTimes
     };
 }
 
-// Only complete JSON string values may be prepared. A fragment never reaches playback.
+// A complete first sentence can be synthesized even before its JSON string ends.
+// The speculative render has no permission to speak.
 // The final, native-selected sentence and voice must match the prepared clip exactly.
 internal sealed class OpeningAudio(PocketSpeech speech, JsonNode request, string field)
 {
@@ -107,18 +108,36 @@ internal sealed class OpeningAudio(PocketSpeech speech, JsonNode request, string
     bool attempted;
     internal void Observe(StringBuilder wire, string delta, CancellationToken ct)
     {
-        if (attempted || voice.Length == 0 || wire.Length > 4096 || !delta.Contains('"')) return;
+        if (attempted || voice.Length == 0 || wire.Length > 4096 ||
+            !delta.AsSpan().ContainsAny("\".!? ")) return;
         string text = wire.ToString();
         int start = text.IndexOf('{');
         if (start < 0) return;
         try
         {
-            var tokens = new Utf8JsonReader(Encoding.UTF8.GetBytes(text[start..]), false, default);
+            var bytes=Encoding.UTF8.GetBytes(text[start..]);
+            var tokens = new Utf8JsonReader(bytes, false, default);
             while (tokens.Read())
             {
                 if (tokens.CurrentDepth != 1 || tokens.TokenType != JsonTokenType.PropertyName ||
                     !tokens.ValueTextEquals(field)) continue;
-                if (!tokens.Read()) return;
+                int valueStart=(int)tokens.BytesConsumed;
+                if (!tokens.Read())
+                {
+                    var tail=bytes.AsSpan(valueStart).TrimStart((byte)' ');
+                    if(tail.IsEmpty || tail[0]!='"')return;
+                    for(int i=1;i<tail.Length-1;i++){
+                        if((tail[i]!='.' && tail[i]!='!' && tail[i]!='?') || tail[i+1]!=' ')continue;
+                        var sentence=tail[..(i+2)].ToArray();
+                        sentence[^1]=(byte)'"';
+                        if(JsonSerializer.Deserialize<string>(sentence) is {} first && !first.Contains('*')){
+                            attempted=true;
+                            speech.Prepare(voice,first,ct);
+                        }
+                        return;
+                    }
+                    return;
+                }
                 attempted = true;
                 if (tokens.TokenType == JsonTokenType.String && tokens.GetString() is {Length: >0 and <=900} words)
                     speech.Prepare(voice, words, ct);

@@ -9,7 +9,7 @@ using Mirthwood.Echoes;
 public sealed record WordCue(int Ms,int End);
 public sealed record SpokenPart(string Voice,bool Narrated,int Start,int End,byte[] Audio,WordCue[] Cues,string Timing);
 
-public sealed class PocketSpeech(VoiceCast cast) : IDisposable
+public sealed class PocketSpeech(VoiceCast cast) : IDisposable, IAsyncDisposable
 {
     readonly SemaphoreSlim gate=new(1);
     readonly WordAlignment words=new();
@@ -34,7 +34,10 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
     }
 #endif
 
-    public async Task Warm(CancellationToken ct)
+    Task warmup=Task.CompletedTask;
+    public Task Warm(CancellationToken ct) => warmup=Initialize(ct);
+
+    async Task Initialize(CancellationToken ct)
     {
         try { if ((await cast.Settings()).Enabled) await Available(ct); }
         catch (Exception) { /* Optional warmup. Normal synthesis reports any failure. */ }
@@ -174,6 +177,15 @@ public sealed class PocketSpeech(VoiceCast cast) : IDisposable
         }
         Add(at,text.Length,false);return sections;
     }
+    public async ValueTask DisposeAsync()
+    {
+        await warmup;
+        Task? last;
+        lock(pendingLock)last=pending?.Clip;
+        if(last!=null)await last;
+        Dispose();
+    }
+
     public void Dispose()
     {
 #if ECHOES_STANDALONE
