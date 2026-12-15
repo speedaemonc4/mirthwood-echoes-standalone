@@ -50,24 +50,43 @@ namespace Mirthwood.Echoes
             hooks.CreateClassProcessor(typeof(Admission)).Patch();
             hooks.CreateClassProcessor(typeof(Arrival)).Patch();
             hooks.CreateClassProcessor(typeof(LeisureWalk)).Patch();
+            SeedCommute.Install(hooks);
             ShopRegister.Install(hooks);
             installed = true;
         }
 
         static int Today => Mathf.FloorToInt(DayNightCycle.Instance.Now);
         static int Minute => Mathf.Clamp(Mathf.FloorToInt(DayNightCycle.Instance.timeOfDay * 1440f + .0001f), 0, 1439);
-        static Vector3 Point(Shift s) => new Vector3(s.X, s.Y, s.Z);
+        const string BrightoakGeneral = "Brightoak-Storefront General Variant-be514";
+
+        static Vector3 Point(Shift s)
+        {
+            var authored = new Vector3(s.X, s.Y, s.Z);
+            return s.RegisterId == BrightoakGeneral ? FestivalPost.Resolve(s, authored) : authored;
+        }
+
         static bool Safe(NPCController npc) => npc && npc.gameObject.activeInHierarchy && !npc.IsDead && !npc.IsDying &&
             !npc.DataContainer.data.InCombat && !(UnityEngine.Object)Quest.GetValue(npc) && !(UnityEngine.Object)Leader.GetValue(npc) &&
             !(bool)Combat.GetValue(npc) && !(bool)Locked.GetValue(npc) && !(bool)Fleeing.GetValue(npc);
 
-        const int SeedCommute = 90;
+        // Partner selection can run before the first duty tick. Identity of the
+        // ordinary tree is required for both parties, enrollment only for the seller.
+        internal static bool SafeOrdinary(NPCController npc) => Solo && DayNightCycle.Instance &&
+            npc && npc.isActiveAndEnabled && npc.HasAuthority && Safe(npc) &&
+            Duties.TryGetValue(npc, out var duty) && duty.Tree != null &&
+            ReferenceEquals(duty.Tree, ActiveTree.GetValue(npc));
+
+        static bool SeedWindow(Shift[] jobs) => jobs.Any(s => s.RegisterId == WorkRoster.SeedMarket &&
+            WorkRoster.Scheduled(s, Today) && Minute >= s.Start - SeedCommute.LeadMinutes(s) - 60 && Minute < s.End);
+
+        internal static bool SeedPriority(NPCController npc) => SafeOrdinary(npc) &&
+            npc.CharacterInfo?.id is string id && Jobs.TryGetValue(id, out var jobs) && SeedWindow(jobs);
 
         static Shift Current(Shift[] jobs, int minute, int day)
         {
             foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) && WorkRoster.Active(s, minute)) return s;
             foreach (var s in jobs) if (WorkRoster.Scheduled(s, day) &&
-                (s.Start + 1440 - minute) % 1440 <= (s.RegisterId == WorkRoster.SeedMarket ? SeedCommute : 20)) return s;
+                (s.Start + 1440 - minute) % 1440 <= (s.RegisterId == WorkRoster.SeedMarket ? SeedCommute.LeadMinutes(s) : 20)) return s;
             return null;
         }
 
@@ -153,7 +172,7 @@ namespace Mirthwood.Echoes
 
         static bool ServicePriority(Shift shift) => shift != null && shift.Serves &&
             (shift.RegisterId.Contains("Storefront Inn Variant") ||
-             shift.RegisterId == "Brightoak-Storefront General Variant-be514");
+             shift.RegisterId == BrightoakGeneral);
 
         // Only GetRelaxTree builds this node. A successful step runs the native
         // OnExit and Release spot child. Never clear an animation or seat here.
@@ -236,8 +255,7 @@ namespace Mirthwood.Echoes
                 walking = false;
             }
 
-            internal bool ProtectCommute => shifts.Any(s => s.RegisterId == WorkRoster.SeedMarket &&
-                WorkRoster.Scheduled(s, Today) && Minute >= s.Start - SeedCommute - 60 && Minute < s.End) &&
+            internal bool ProtectCommute => SeedWindow(shifts) &&
                 npc.HasAuthority && Safe(npc) && !(chat && chat.IsChatting);
 
             bool CanRedirect => npc.isActiveAndEnabled && npc.HasAuthority && Safe(npc) &&
