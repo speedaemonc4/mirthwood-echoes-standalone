@@ -1,0 +1,424 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using CleverCrow.Fluid.BTs.Trees;
+using CleverCrow.Fluid.BTs.Tasks;
+using HarmonyLib;
+using Lowscope.Saving;
+using Lowscope.Saving.Components;
+using _Mirthwood.Scripts.Demo.Menus;
+using _Mirthwood.Scripts.Demo.Items;
+using _Mirthwood.Scripts.Demo.OnlineMultiplayer;
+using _Mirthwood.Scripts.Runtime.Demo.Triggers;
+using UnityEngine;
+using UnityEngine.AI;
+using _Mirthwood.Scripts.Demo.Chat;
+using _Mirthwood.Scripts.Demo.Combat;
+using _Mirthwood.Scripts.Demo.Utils;
+using _Mirthwood.Scripts.Demo.Weather;
+using Shift = Mirthwood.Echoes.WorkRoster.Shift;
+
+namespace Mirthwood.Echoes
+{
+    internal static class ResidentSchedule
+    {
+        static readonly Dictionary<string, Shift[]> Jobs = WorkRoster.Shifts.Where(s => s.HasTarget)
+            .GroupBy(s => s.ResidentId).ToDictionary(g => g.Key, g => g.ToArray());
+        static readonly Dictionary<string, Shift[]> Shops = WorkRoster.Shifts.Where(s => s.Serves && s.RegisterId.Length != 0)
+            .GroupBy(s => s.RegisterId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.Start).ToArray());
+        static readonly ConditionalWeakTable<NPCController, Duty> Duties = new ConditionalWeakTable<NPCController, Duty>();
+        static readonly Type Npc = typeof(NPCController);
+        static readonly System.Reflection.FieldInfo ActiveTree = AccessTools.Field(Npc, "_activeTreeRef");
+        static readonly System.Reflection.FieldInfo Quest = AccessTools.Field(Npc, "questLocation");
+        static readonly System.Reflection.FieldInfo Leader = AccessTools.Field(Npc, "_companionLeader");
+        static readonly System.Reflection.FieldInfo Combat = AccessTools.Field(Npc, "inCombatMode");
+        static readonly System.Reflection.FieldInfo Locked = AccessTools.Field(Npc, "_eventLockActive");
+        static readonly System.Reflection.FieldInfo Fleeing = AccessTools.Field(Npc, "_isFleeingFromThreat");
+        static bool installed;
+
+        internal static void Install(Harmony hooks)
+        {
+            if (Npc.Assembly.ManifestModule.ModuleVersionId != new Guid("aa3dd028-9e0e-4e48-bb04-aae42a4099c4")) return;
+            hooks.CreateClassProcessor(typeof(Routine)).Patch();
+            hooks.CreateClassProcessor(typeof(Admission)).Patch();
+            hooks.CreateClassProcessor(typeof(Arrival)).Patch();
+            ShopRegister.Install(hooks);
+            installed = true;
+        }
+
+        static int Minute => Mathf.Clamp(Mathf.FloorToInt(DayNightCycle.Instance.timeOfDay * 1440f + .0001f), 0, 1439);
+        static Vector3 Point(Shift s) => new Vector3(s.X, s.Y, s.Z);
+        static bool Safe(NPCController npc) => npc && npc.gameObject.activeInHierarchy && !npc.IsDead && !npc.IsDying &&
+            !npc.DataContainer.data.InCombat && !(UnityEngine.Object)Quest.GetValue(npc) && !(UnityEngine.Object)Leader.GetValue(npc) &&
+            !(bool)Combat.GetValue(npc) && !(bool)Locked.GetValue(npc) && !(bool)Fleeing.GetValue(npc);
+
+        internal static Shift Current(Shift[] jobs, int minute)
+        {
+            foreach (var s in jobs) if (WorkRoster.Active(s, minute)) return s;
+            foreach (var s in jobs) if ((s.Start + 1440 - minute) % 1440 <= 20) return s;
+            return null;
+        }
+
+        // Insert a running child only in the ordinary selector. Fluid finishes an already
+        // running meal, rest or conversation before it considers the new child.
+        [HarmonyPatch(typeof(NPCController), "ResetDefaultBehaviorTree")]
+        static class Routine
+        {
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var selector = AccessTools.Method(typeof(BehaviorTreeBuilder), "Selector", new[]{typeof(string)});
+                foreach (var code in instructions) {
+                    yield return code;
+                    if (code.Calls(AccessTools.Method(Npc, "GetWorkTree"))) {
+                        yield return new CodeInstruction(OpCodes.Ldarg_0);
+                        yield return CodeInstruction.Call(typeof(Routine), nameof(SpareTime));
+                    }
+                    if (code.Calls(selector)) {
+                        yield return new CodeInstruction(OpCodes.Ldarg_0);
+                        yield return CodeInstruction.Call(typeof(Routine), nameof(AddDuty));
+                    }
+                }
+            }
+
+            static BehaviorTreeBuilder AddDuty(BehaviorTreeBuilder builder, NPCController npc)
+            {
+                Duties.Remove(npc);
+                var duty = new Duty(npc);
+                Duties.Add(npc, duty);
+                return builder.Do("Work shift", duty.Tick);
+            }
+
+            static BehaviorTree SpareTime(BehaviorTree stock, NPCController npc)
+            {
+                if (!Duties.TryGetValue(npc, out var duty)) return stock;
+                // Preserve the native branch for a replacement or a switch to co-op.
+                return new BehaviorTreeBuilder(npc.gameObject).Sequence("Unscheduled work")
+                    .Condition(() => !Solo || !duty.Enrolled || duty.NativeWork)
+                    .Splice(stock).End().Build();
+            }
+
+            static void Postfix(NPCController __instance, BehaviorTree ____behaviorTree)
+            {
+                if (Duties.TryGetValue(__instance, out var duty)) duty.Tree = ____behaviorTree;
+            }
+        }
+
+        sealed class Duty
+        {
+            readonly NPCController npc;
+            readonly Vitals vitals;
+            Shift[] shifts;
+            internal bool Enrolled => shifts != null && Id == npc.CharacterInfo?.id;
+            internal bool NativeWork => current != null && !current.Serves && WorkRoster.Active(current, Minute) &&
+                Productive.Contains(current.Role);
+            internal Reservable Seat;
+            internal string Inn;
+            static readonly HashSet<string> Productive = new HashSet<string> {
+                "Miner", "Woodcutter", "Baker", "Herbalist", "Hunter", "Tracker", "Poultry farmer",
+                "Farm helper", "Garden helper", "Grower", "Harvest sorter"
+            };
+            readonly NavMeshAgent agent;
+            readonly NPCChatController chat;
+            internal string Id;
+            internal BehaviorTree Tree;
+            Shift current;
+            string session;
+            internal Shift Assignment => arrived && session == NativeCues.Session && agent &&
+                agent.isActiveAndEnabled && agent.isOnNavMesh ? current : null;
+            bool arrived;
+            int day;
+            System.Random random;
+            float next, deadline, nextSiteCheck;
+            TradeContextMenu site;
+            int failures;
+            Vector3 destination;
+            bool walking;
+
+            internal Duty(NPCController actor)
+            {
+                npc = actor;
+                vitals = npc.GetComponent<Vitals>();
+                chat = npc.GetComponent<NPCChatController>();
+                agent = npc.GetComponent<NavMeshAgent>();
+            }
+
+            void Release()
+            {
+                if (walking && agent && agent.isActiveAndEnabled && agent.isOnNavMesh &&
+                    (agent.destination - destination).sqrMagnitude < .04f) agent.ResetPath();
+                walking = false;
+            }
+
+            internal TaskStatus Tick()
+            {
+                var id = npc.CharacterInfo?.id;
+                bool eligible = Solo && DayNightCycle.Instance && npc.HasAuthority;
+                if (Id != id || !eligible) {
+                    if (npc.HasAuthority && session == NativeCues.Session) Release();
+                    arrived = walking = false;
+                    current = null;
+                    shifts = null;
+                    Id = null;
+                    if (!eligible) return TaskStatus.Failure;
+                    Id = id;
+                    if (id != null) Jobs.TryGetValue(id, out shifts);
+                }
+                if (!Enrolled) return TaskStatus.Failure;
+                if (chat && chat.IsChatting) return TaskStatus.Continue;
+                var job = Current(shifts, Minute);
+                int today = Mathf.FloorToInt(DayNightCycle.Instance.Now);
+                if (session != NativeCues.Session || current != job || day != today) {
+                    if (session == NativeCues.Session) Release();
+                    else walking = false;
+                    session = NativeCues.Session;
+                    arrived = false;
+                    day = today;
+                    random = new System.Random(Id.GetHashCode() ^ day);
+                    current = job;
+                    nextSiteCheck = 0;
+                    site = null;
+                    failures = 0;
+                    next = 0;
+                }
+                if (job == null) return TaskStatus.Failure;
+                // These workplaces have native quest listeners. Never activate either site.
+                if (job.RegisterId == "Lonely Plains-Storefront Base-92574" ||
+                    job.RegisterId == "Brightoak-Storefront Base Blacksmith-67355") {
+                    if (!site && Time.time >= nextSiteCheck) {
+                        nextSiteCheck = Time.time + 5;
+                        site = Counter(job.RegisterId);
+                    }
+                    if (!site || !site.isActiveAndEnabled) {
+                        Release();
+                        arrived = false;
+                        return TaskStatus.Failure;
+                    }
+                }
+                if (failures >= 3) {
+                    if (Time.time < next) return TaskStatus.Failure;
+                    failures = 0;
+                }
+                if (!Safe(npc)) { arrived = false; return TaskStatus.Continue; }
+                // Use the game's own meal and evening sleep thresholds. Yield to its
+                // existing selector so it applies the effects and manages reservations.
+                var needs = vitals ? vitals.GetCurrentVitals() : null;
+                float hour = DayNightCycle.Instance.timeOfDay;
+                if (needs != null && (needs.hunger < 50 || needs.maxEnergyDrain > 60 && (hour > .75f || hour < .25f))) {
+                    Release();
+                    arrived = false;
+                    next = 0;
+                    return TaskStatus.Failure;
+                }
+                if (!agent || !agent.isActiveAndEnabled || !agent.isOnNavMesh) {
+                    arrived = false;
+                    return TaskStatus.Failure;
+                }
+                if (Time.time < next) return TaskStatus.Continue;
+                var point = Point(job);
+                if (walking && Time.time < deadline && (agent.pathPending || agent.hasPath &&
+                    agent.pathStatus == NavMeshPathStatus.PathComplete && agent.remainingDistance > agent.stoppingDistance + .1f))
+                    return TaskStatus.Continue;
+                var feet = npc.transform.position;
+                var near = (feet - point).sqrMagnitude <= 4f && SpeakerPerception.SameWorkFloor(feet, point);
+                if (walking) {
+                    Release();
+                    if (!near) { arrived = false; Retry(); return TaskStatus.Continue; }
+                }
+                arrived = near;
+                if (near) {
+                    failures = 0;
+                    // At the authored resource area let the native work selector equip
+                    // tools, search for resources and finish its own action.
+                    if (NativeWork) return TaskStatus.Failure;
+                    next = Time.time + random.Next(8, 23);
+                    if (random.Next(5) < 3) return TaskStatus.Continue;
+                }
+                // Spread colleagues around shared posts and try different sides of a blocked prop.
+                float angle = (float)(random.NextDouble() * 2 * Math.PI);
+                float radius = near ? .8f : .55f + failures * .35f;
+                point += new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;
+                if (!near) next = Time.time + .5f;
+                var path = new NavMeshPath();
+                if (!NavMesh.SamplePosition(point, out var hit, near ? .35f : .75f, agent.areaMask) ||
+                    Mathf.Abs(hit.position.y - point.y) > .8f || !SpeakerPerception.SameWorkFloor(Point(job), hit.position) ||
+                    !agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete || !agent.SetPath(path)) {
+                    Retry();
+                    return TaskStatus.Continue;
+                }
+                agent.isStopped = false;
+                destination = hit.position;
+                walking = true;
+                deadline = Time.time + 60;
+                return TaskStatus.Continue;
+            }
+
+            void Retry()
+            {
+                if (!arrived) next = Time.time + (++failures >= 3 ? 60 : 5);
+            }
+        }
+
+        static bool Solo => installed && !MultiplayerSession.IsConnected && InputDevicesManager.Instance &&
+            InputDevicesManager.Instance.playerMode == PlayerMode.single;
+
+        static bool Ordinary(NPCController npc, out Duty duty) => Duties.TryGetValue(npc, out duty) &&
+            duty.Enrolled && duty.Tree != null && ReferenceEquals(duty.Tree, ActiveTree.GetValue(npc));
+
+        // Keep the native random choice, home fallback, capacity and single release owner.
+        // Only intercept reservation attempts in the two discretionary branches.
+        [HarmonyPatch]
+        static class Admission
+        {
+            static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(Npc, "<GetEatTree>b__186_1");
+                yield return AccessTools.Method(Npc, "<GetRelaxTree>b__198_0");
+            }
+
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                foreach (var code in instructions) {
+                    if (!code.Calls(AccessTools.Method(typeof(Reservable), "Reserve"))) { yield return code; continue; }
+                    yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return CodeInstruction.Call(typeof(Admission), nameof(Reserve));
+                }
+            }
+
+            static bool Reserve(Reservable place, NPCController npc)
+            {
+                if (!place) return false;
+                if (!Solo || !Ordinary(npc, out var duty) || !DayNightCycle.Instance) return place.Reserve();
+                duty.Seat = null;
+                var marker = place.transform.position;
+                foreach (var pair in Shops) {
+                    if (!pair.Key.Contains("Storefront Inn Variant")) continue;
+                    var point = Point(pair.Value[0]);
+                    if ((marker - point).sqrMagnitude > 225 || !SpeakerPerception.SameInterior(marker, point)) continue;
+                    int minute = Minute;
+                    if (!pair.Value.Any(s => WorkRoster.Active(s, minute)) ||
+                        !pair.Value.Any(s => WorkRoster.Active(s, (minute + 45) % 1440))) return false;
+                    if (!Staffed(pair.Key) || !place.Reserve()) return false;
+                    duty.Seat = place;
+                    duty.Inn = pair.Key;
+                    return true;
+                }
+                return place.Reserve();
+            }
+        }
+
+        static TradeContextMenu Counter(string id) =>
+            UnityEngine.Object.FindObjectsOfType<TradeContextMenu>().FirstOrDefault(counter =>
+                counter.isActiveAndEnabled && counter.GetComponent<Saveable>()?.SaveIdentification == id);
+
+        static bool Staffed(string id)
+        {
+            var counter = Counter(id);
+            return counter && TryShop(id, counter.transform.position, out bool open, out _) && open;
+        }
+
+        [HarmonyPatch]
+        static class Arrival
+        {
+            static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(Npc, "GetEatTree");
+                yield return AccessTools.Method(Npc, "GetRelaxTree");
+            }
+
+            // Only after successful navigation. A failed path handles its own release.
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                bool inserted = false;
+                foreach (var code in instructions) {
+                    yield return code;
+                    if (inserted || !(code.operand is System.Reflection.MethodInfo method) ||
+                        method.DeclaringType != typeof(BehaviorTreeBuilderExtensions) ||
+                        (method.Name != "NavigateToTarget" && method.Name != "NavigateToBbTarget")) continue;
+                    inserted = true;
+                    yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return CodeInstruction.Call(typeof(Arrival), nameof(Check));
+                }
+            }
+
+            static BehaviorTreeBuilder Check(BehaviorTreeBuilder builder, NPCController npc) =>
+                builder.Condition(() => Admit(npc));
+
+            static bool Admit(NPCController npc)
+            {
+                if (!Solo || !Ordinary(npc, out var duty) || !duty.Seat) return true;
+                var seat = duty.Seat;
+                duty.Seat = null;
+                if (SpeakerPerception.SameInterior(npc.transform.position, seat.transform.position) &&
+                    Staffed(duty.Inn)) return true;
+                // Failing here skips the native success branch, including its release.
+                seat.Release();
+                return false;
+            }
+        }
+
+        static bool Serving(Shift shift, Vector3 counter, NPCController[] residents)
+        {
+            NPCController worker = null;
+            foreach (var npc in residents) {
+                if (!npc || npc.CharacterInfo?.id != shift.ResidentId) continue;
+                if (worker) return false;
+                worker = npc;
+            }
+            if (!Safe(worker) || !worker.HasAuthority || string.IsNullOrEmpty(Plugin.Owner(worker))) return false;
+            if (worker.enabled) {
+                if (!Ordinary(worker, out var duty) || duty.Assignment != shift) return false;
+            } else if (shift.ResidentId != "41e8f724-3eca-486a-9910-a108e4b51bcb" &&  // Clifford
+                       shift.ResidentId != "92f14ad3-3d00-414b-a341-0d3316c6e7b1") return false; // Clayton
+            var feet = worker.transform.position;
+            return AtCounter(feet, counter) && SpeakerPerception.SameWorkFloor(feet, counter);
+        }
+
+        internal static bool AtCounter(Vector3 feet, Vector3 counter)
+        {
+            var d = feet - counter;
+            return Math.Abs(d.y) <= 1.25f && d.x*d.x + d.z*d.z <= 16;
+        }
+
+        static string Stamp(int minute) => $"{minute / 60:00}:{minute % 60:00}";
+
+        internal static string Hours(Shift[] shifts)
+        {
+            var ranges = new List<string>();
+            int start = shifts[0].Start, end = shifts[0].End;
+            foreach (var s in shifts.Skip(1)) {
+                if (s.Start > end) {
+                    ranges.Add(Stamp(start) + "–" + Stamp(end));
+                    start = s.Start;
+                }
+                end = Math.Max(end, s.End);
+            }
+            ranges.Add(Stamp(start) + "–" + Stamp(end));
+            return string.Join(", ", ranges);
+        }
+
+        internal static bool TryShop(string registerId, Vector3 counterPosition, out bool canTrade, out string hoursAndStatus)
+        {
+            canTrade = false;
+            hoursAndStatus = null;
+            if (!Solo || registerId == null || !Shops.TryGetValue(registerId, out var shifts)) return false;
+            string status = "Closed";
+            if (DayNightCycle.Instance && SaveMaster.IsSlotLoaded()) {
+                int minute = Minute;
+                NPCController[] residents = null;
+                foreach (var s in shifts) {
+                    if (!WorkRoster.Active(s, minute)) continue;
+                    status = "No one serving";
+                    if (residents == null) residents = UnityEngine.Object.FindObjectsOfType<NPCController>();
+                    if (!Serving(s, counterPosition, residents)) continue;
+                    status = "Open";
+                    canTrade = true;
+                    break;
+                }
+            }
+            hoursAndStatus = Hours(shifts) + " · " + status;
+            return true;
+        }
+    }
+}

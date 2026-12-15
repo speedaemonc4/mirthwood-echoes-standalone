@@ -80,6 +80,8 @@ namespace Mirthwood.Echoes
             QuestPanel.Install(this,hooks);
             NativeCues.Start(this);
             InteractionHooks.Install(hooks,Logger);
+            try { ResidentSchedule.Install(hooks); }
+            catch (Exception e) { Logger.LogError("Schedule setup failed: " + e.GetBaseException().Message); }
             if(InteractionHooks.Compatible){
                 WorldCalendar.Install(hooks);
                 hooks.CreateClassProcessor(typeof(WorldAwareness.PlayerContact)).Patch();
