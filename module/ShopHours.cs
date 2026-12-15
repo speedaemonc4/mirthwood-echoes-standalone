@@ -27,7 +27,7 @@ namespace Mirthwood.Echoes
                 label.rectTransform.SetParent(rect.parent, false);
                 label.rectTransform.anchorMin = label.rectTransform.anchorMax = rect.anchorMin;
                 label.rectTransform.sizeDelta = new Vector2(214f, 36f);
-                label.rectTransform.anchoredPosition = rect.anchoredPosition + new Vector2(0, -27f);
+                label.rectTransform.anchoredPosition = rect.anchoredPosition + new Vector2(0, -34f);
                 label.raycastTarget = false;
                 label.font = source.font;
                 label.fontSharedMaterial = source.fontSharedMaterial;
@@ -40,7 +40,7 @@ namespace Mirthwood.Echoes
                 label.text = hours;
                 original = rect.anchoredPosition;
                 title = rect;
-                title.anchoredPosition = original + new Vector2(0, 21f);
+                title.anchoredPosition = original + new Vector2(0, 26f);
                 line.SetActive(true);
             }
             catch (Exception error) {

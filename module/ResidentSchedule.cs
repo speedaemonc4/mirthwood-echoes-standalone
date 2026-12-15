@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using CleverCrow.Fluid.BTs.Trees;
 using CleverCrow.Fluid.BTs.Tasks;
 using HarmonyLib;
+using _Mirthwood.Scripts.Demo.Crafting;
 using Lowscope.Saving;
 using Lowscope.Saving.Components;
 using _Mirthwood.Scripts.Demo.Menus;
@@ -233,7 +234,7 @@ namespace Mirthwood.Echoes
                     }
                 }
                 if (!Safe(npc)) { arrived = false; return TaskStatus.Continue; }
-                // Workers eat on site. Only the native evening sleep threshold releases duty here.
+                // Meals are assumed at work. Only the native evening sleep threshold releases duty here.
                 var needs = vitals ? vitals.GetCurrentVitals() : null;
                 float hour = DayNightCycle.Instance.timeOfDay;
                 if (needs != null && needs.maxEnergyDrain > 60 && (hour > .75f || hour < .25f)) {
@@ -241,6 +242,14 @@ namespace Mirthwood.Echoes
                     arrived = false;
                     next = 0;
                     return TaskStatus.Failure;
+                }
+                // Preserve an ongoing tool stroke without issuing a walk or a turn.
+                if (job.Serves && WorkingAtAnvil(npc, job, site.transform.position)) {
+                    Release();
+                    arrived = true;
+                    failures = 0;
+                    next = 0;
+                    return TaskStatus.Continue;
                 }
                 if (failures >= 3) {
                     // A clerk waiting for a route must not begin a native outing.
@@ -433,7 +442,46 @@ namespace Mirthwood.Echoes
                 if (!Ordinary(worker, out var duty) || duty.Assignment != shift) return false;
             } else if (shift.ResidentId != "41e8f724-3eca-486a-9910-a108e4b51bcb" &&  // Clifford
                        shift.ResidentId != "92f14ad3-3d00-414b-a341-0d3316c6e7b1") return false; // Clayton
-            return AtCounter(worker, shift, worker.transform.position, counter);
+            return AtCounter(worker, shift, worker.transform.position, counter) ||
+                WorkingAtAnvil(worker, shift, counter);
+        }
+
+        static bool WorkingAtAnvil(NPCController worker, Shift shift, Vector3 counter)
+        {
+            Vector3 anvil;
+            if (shift.ResidentId == "92f14ad3-3d00-414b-a341-0d3316c6e7b1" &&
+                shift.RegisterId == "Brightoak-Storefront Base Blacksmith-67355")
+                anvil = new Vector3(-201.0964f, .006f, -151.7927f);
+            else if (shift.ResidentId == "c86259bd-b51b-4592-b030-2ecf9e7ca040" &&
+                shift.RegisterId == "Lonely Plains-Storefront Base Blacksmith-fa74c")
+                anvil = new Vector3(534.7658f, 3.007f, -136.8201f);
+            else return false;
+
+            if (!WorkRoster.Active(shift, Minute) || worker.CharacterInfo.name?.Trim() != shift.Name ||
+                Mathf.Abs(counter.y - anvil.y) > 1f) return false;
+            counter.y = anvil.y;
+            var feet = worker.transform.position;
+            var delta = anvil - feet;
+            if ((counter - anvil).sqrMagnitude > .0225f || Mathf.Abs(delta.y) > .35f ||
+                delta.sqrMagnitude > 4.41f || Mathf.Abs(delta.x) < .9f || Mathf.Abs(delta.z) > .6f ||
+                worker.DataContainer.data.FacingDirection.x * delta.x <= 0 ||
+                !SpeakerPerception.SameWorkFloor(feet, anvil)) return false;
+
+            // The shared rig has a downward tool stroke, no distinct smithing clip.
+            // Observe it only at the loaded anvil. Never initiate a mining action.
+            var body = worker.Visuals?.Data?.SkeletonAnimation;
+            if (!body || !body.isActiveAndEnabled) return false;
+            var stroke = body.AnimationState?.GetCurrent(0);
+            if (stroke?.Animation?.Name != "actionMine" || stroke.TimeScale <= 0 ||
+                (!stroke.Loop && stroke.IsComplete)) return false;
+            foreach (var hit in Physics.OverlapSphere(anvil + Vector3.up * .4f, .2f,
+                Physics.AllLayers, QueryTriggerInteraction.Collide)) {
+                var station = hit.GetComponent<Station>();
+                if (station && station.gameObject.name == "Anvil" && station.gameObject.activeInHierarchy &&
+                    (station.transform.position - anvil).sqrMagnitude < .01f)
+                    return ClearPost(worker, feet, counter);
+            }
+            return false;
         }
 
         // The register origin may be embedded in furniture or above the floor.
@@ -446,6 +494,11 @@ namespace Mirthwood.Echoes
             if ((post - counter).sqrMagnitude > 4.84f || !SpeakerPerception.SameWorkFloor(feet, post) ||
                 !SpeakerPerception.SameWorkFloor(post, counter)) return false;
 
+            return ClearPost(worker, feet, counter);
+        }
+
+        static bool ClearPost(NPCController worker, Vector3 feet, Vector3 counter)
+        {
             foreach (var obstacle in Physics.OverlapCapsule(feet + Vector3.up * .38f, feet + Vector3.up * 1.1f,
                 .32f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) {
                 if (obstacle.GetComponentInParent<NPCController>() != worker) return false;
