@@ -97,7 +97,7 @@ namespace Mirthwood.Echoes
         {
             var player=PlayerCharacterController.Instance;if(player==null)return false;
             conversationId=Guid.NewGuid().ToString();
-            generation++;person=npc.CharacterInfo.name;busy=false;ready=false;resolving=false;conversationOver=false;positiveRun=0;resident=npc;accepted=pendingFinish=null;
+            generation++;openingId=openingText=null;person=npc.CharacterInfo.name;busy=false;ready=false;resolving=false;conversationOver=false;positiveRun=0;resident=npc;accepted=pendingFinish=null;
             root=SpeechSurface("Mirthwood Echoes • Conversation",true);
             var surface=(RectTransform)root.transform;npcBubble=OverheadSpeech.Create(npc,surface);playerBubble=OverheadSpeech.Create(npc,surface,player);
             if(npcBubble==null||playerBubble==null){Close();return false;}
@@ -219,15 +219,17 @@ namespace Mirthwood.Echoes
             if(brain!=null&&player!=null)FaceForTalk(brain,player);
             freshCue=NativeCues.Take(npc);targetIdentity=target;host.StartCoroutine(Resolve(target,generation));
         }
-        internal static UnityWebRequest Post(string url,object payload)
+        internal static UnityWebRequest Post(string url,object payload,DownloadHandler handler=null)
         {
             var r=new UnityWebRequest(url,"POST");r.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(payload)));
-            r.downloadHandler=new DownloadHandlerBuffer();r.SetRequestHeader("Content-Type","application/json");return r;
+            r.downloadHandler=handler??new DownloadHandlerBuffer();r.SetRequestHeader("Content-Type","application/json");return r;
         }
         IEnumerator Resolve(object target,int epoch)
         {
             resolving=true;
-            using(var r=Post(Address+"module/resolve",target)){
+            var identity=JObject.FromObject(target);
+            identity["prepareProfile"]=true;
+            using(var r=Post(Address+"module/resolve",identity)){
                 r.timeout=8;active=r;yield return r.SendWebRequest();if(epoch!=generation||!Visible)yield break;active=null;resolving=false;
                 if(r.responseCode!=200){
                     string note=Error(r,"Echoes could not reach this character. Esc to leave.");

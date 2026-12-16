@@ -234,11 +234,18 @@ async function diagnosticsPage(g) {
       for(const c of task.result?.checks||[])report.append(row(c.name,(c.passed?'Passed':'Failed')+' · '+c.detail));
     }catch(e){progress.textContent=e.message;}finally{trigger.disabled=false;}
   }),progress,report);
+  const ms=value=>value>=0?value+' ms':null;
   apply([heading('Diagnostics','',button('Refresh',route)),attach(el('div','diagnostics'),
     group('Game module',row('Installation',label(m.status)),row('Bundled release',m.version),row('Last check',new Date(m.checkedUtc).toLocaleTimeString()),el('p','hint',m.detail)),
     group('Live game',row('Connection',active?'In contact':b?'Last session ended':'Awaiting game'),row('Loaded release',b?.version),row('Observation hooks',b?.hooks),row('Dropped events',b?.dropped),row('Last heartbeat',b?new Date(b.seen).toLocaleTimeString():null)),
     group('Campaign records',row('Database',d.database),row('Characters',d.counts.characters),row('Daily observations',d.counts.observations),row('Open commitments',d.counts.commitments),el('p','hint',d.saveScan)),
-    group('Conversation',row('Completed turns',d.counts.replies),row('Last turn',d.lastReply?.state),row('First readable text',d.lastReply?.firstMs==null?null:d.lastReply.firstMs+' ms'),row('Finished',d.lastReply?.totalMs==null?null:d.lastReply.totalMs+' ms')),probes)],g);
+    group('Conversation',row('Completed turns',d.counts.replies),row('Last turn',d.lastReply?.state),row('Server reply prepared',d.lastReply?.firstMs==null?null:d.lastReply.firstMs+' ms'),row('Finished',d.lastReply?.totalMs==null?null:d.lastReply.totalMs+' ms')),
+    group('Dialogue timing',row('Talk setup',ms(d.latency?.contextMs)),row('First model output',ms(d.latency?.providerFirstDeltaMs)),
+      row('Talk ready after request',ms(d.latency?.preparedMs)),row('First audio sent over WebSocket',ms(d.latency?.firstAudioSentMs)),
+      row('Prepared clips reused',d.latency?.preparedClips),row('Speech connections',d.latency?.speechConnections),
+      row('Last voice transport',d.speechTiming?.transport),row('Talk caption shown',ms(d.speechTiming?.captionMs)),
+      row('Talk voice queue',ms(d.speechTiming?.queueMs)),row('Talk playback started',ms(d.speechTiming?.playMs)),
+      el('p','hint','Talk caption and playback times start at submission and refresh with the game heartbeat. Audio sent measures server work for the latest streamed line.')),probes)],g);
 }
 const switches=document.querySelector('#server-controls');
 const playButton=document.querySelector('#start-game'),exitButton=document.querySelector('#exit-echoes'),launchNotice=document.querySelector('#launch-notice');

@@ -1,24 +1,71 @@
 # Mirthwood: Echoes
+How to install and play the Windows standalone edition
 
-Standalone edition for Windows 10 or 11, 64-bit
+You need Windows 10 or 11 (64-bit), Mirthwood installed through Steam,
+and access to a text provider. Ploofy is the default. You can choose
+another provider in Echoes.
 
-## Start playing
+## 1. Install Echoes
 
-1. Install Mirthwood through Steam. Close Mirthwood and any other Echoes window, including the one in Dwemer Distro.
-2. Right-click the downloaded ZIP, choose Extract All and use a short local folder such as D:\Games\Echoes. Keep the whole folder together.
-3. Open Mirthwood.Echoes.Play.exe as your usual Windows user. Allow a moment for the first start. If asked for a folder, choose the one containing Mirthwood.exe.
-4. The first screen opens LLM Provider / Models. Paste your Ploofy API key and click Save changes. Click the Ploofy logo to get a key. Leave the model on swift for both dialogue and memory. Other providers are available from the same list.
-5. Click Start Game. Leave the Echoes window open while you play. Minimizing or closing it stops the local services. If Windows opens your browser for the controls, keep the small Echoes window open too.
-6. Load your save, approach a resident and choose Talk. Type your line and press Enter. Put actions between asterisks, like *I smile.* The narrator reads actions. Use Voice TTS to hear samples, change the player voice or turn speech on or off.
+1. Close Mirthwood and any other Echoes window, including the one in
+   Dwemer Distro. Keep Steam available.
+2. Right-click the downloaded ZIP and choose Extract All. Pick a short
+   local folder you can write to, such as D:\Games\Echoes. The Echoes
+   folder can be anywhere on your PC, separate from the game.
+3. Open the extracted folder. Keep its contents together. Double-click
+   Mirthwood.Echoes.Play.exe. Give it a moment on the first launch.
+4. Echoes looks for your Steam installation. If asked, select the
+   Mirthwood folder containing Mirthwood.exe.
 
-The voices, database, game plugin, loader and .NET runtimes are in the folder. Speech runs on your CPU. The selected chat provider handles dialogue and memory requests. Ploofy needs an internet connection and an active key. Provider account limits and charges may apply.
+Echoes installs and checks its game plugin and BepInEx automatically.
+The local server, database, .NET runtimes and speech engine are included.
+You can skip Dwemer Distro, WSL and separate voice downloads.
 
-## Your saves and settings
+## 2. Set up dialogue and voices
 
-The standalone journal starts fresh. It reads your existing Mirthwood saves. Conversations, memory and keys from Dwemer stay in that installation. Echoes keeps standalone data in %LOCALAPPDATA%\MirthwoodEchoes\Standalone. Keep this folder when upgrading. Back it up with the companion closed. Windows protects the provider key for your account.
+1. In LLM Provider / Models, choose Ploofy. Click its logo to visit
+   Ploofy and request access or create a key if you need one.
+2. Paste your API key, leave the model on swift and click Save changes.
+   If you use another provider, choose it and enter its connection details.
+3. In Voice TTS, turn speech on to hear residents. You can preview
+   voices and pick a voice for your character.
 
-Both editions share the game folder. Existing voice choices are respected on first use. Run only one edition at a time. If Check module reports a file conflict, close the game and review the named file before replacing anything. Keep your own backups of saves and mods.
+Speech runs on your PC. Your selected text provider receives dialogue
+and memory requests. Ploofy needs an internet connection and a valid
+key. Provider limits and charges may apply. Keep your key private.
 
-If startup reports unsupported characters, extract to a short local path using ordinary letters. Some Windows profiles with non-Latin paths may also require Windows short filename support. For missing voice files, extract the complete ZIP again.
+## 3. Play
 
-This is a local test build. Use Exit after closing the game.
+1. Click Start Game in Echoes. Leave the Echoes window open while
+   playing. Minimizing or closing it stops the local services. If the
+   controls open in a browser, keep the small Echoes window open too.
+2. Load your save, approach a resident and choose Talk. Type a line
+   and press Enter. Put actions between asterisks, like *I smile.*
+3. Walk through a busy square to hear passing remarks and conversations.
+4. When you finish, close the game first, then click Exit in Echoes.
+
+On later visits, open Mirthwood.Echoes.Play.exe and click Start Game.
+You can make a desktop shortcut to the EXE. Keep the EXE in its folder.
+
+## Updating or switching editions
+
+Close the game and Echoes first. Extract the entire new ZIP into a
+fresh folder, then launch the new EXE. Update any shortcut you made.
+Keep your old folder until you have checked the new version.
+
+Echoes reads existing Mirthwood saves. It keeps your standalone settings,
+journal and keys in %LOCALAPPDATA%\MirthwoodEchoes\Standalone. Keep
+this folder when updating. Back it up with Echoes closed. Windows
+protects the provider key for your account. The standalone edition has
+its own journal. Dwemer history and keys stay with Dwemer. Both editions
+share the Steam game folder. Run only one at a time.
+
+## If something goes wrong
+
+- If the game is running, close it and click Check module in Echoes.
+- If Echoes reports an independently changed file, back up your mods
+  and review the file it names before replacing anything.
+- If files are missing or the path is unsupported, extract the whole
+  ZIP again into a short local folder using ordinary letters.
+- If residents are silent, check Voice TTS and make sure the Echoes
+  window is still open. Check Diagnostics for the server and game status.

@@ -11,6 +11,7 @@ public sealed class ModuleInstaller(RuntimePaths paths,VoiceCast voices,ILogger<
 {
     const string ModulePath = "BepInEx/plugins/MirthwoodEchoes/Mirthwood.Echoes.dll";
     const string Published090 = "B1620C80490EF48CB36F35C89E1204A942D4C1AE678D8F46C7C880C9E50271F1";
+    const string Published091 = "1FD6106F16F103BECEB817EA88B6366E127892899F821B6C930ACC36AAAD30E9";
     const string LegacyPath = "BepInEx/plugins/MirthwoodAI/MirthwoodAI.dll";
 
     // Original published binaries may have been installed before this server acquired its receipt.
@@ -121,9 +122,9 @@ public sealed class ModuleInstaller(RuntimePaths paths,VoiceCast voices,ILogger<
                     {if(Hash(source)!=current)throw new InvalidDataException("Package checksum mismatch for "+file.Path);owned[file.Path]=current;adopt=true;}
                     continue;
                 }
-                // A new profile can inherit the exact public 0.9.0 plugin from
+                // A new profile can inherit a verified public 0.9.0 or 0.9.1 plugin from
                 // another installation. Recheck these bytes under the game lock.
-                if (file.Path == ModulePath && current == Published090 && !owned.ContainsKey(ModulePath))
+                if (file.Path == ModulePath && (current == Published090 || current == Published091) && !owned.ContainsKey(ModulePath))
                     owned[ModulePath] = current;
                 if (current != null && (!owned.TryGetValue(file.Path, out var previous) || previous != current))
                     return Set("conflict", version, "An independently changed file needs review: " + file.Path);

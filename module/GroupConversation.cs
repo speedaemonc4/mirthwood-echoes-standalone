@@ -51,7 +51,7 @@ namespace Mirthwood.Echoes
             if(!player||player.DataContainer.data.InCombat||NativeCues.Session!=gathering.PlaySession||
                 (player.transform.position-gathering.Origin).sqrMagnitude>25f){Close();return;}
             if(Input.GetKeyDown(KeyCode.Escape)){
-                if(groupTyping&&!string.IsNullOrWhiteSpace(playerBubble.Input.text)){
+                if(addressee==null&&groupTyping&&!string.IsNullOrWhiteSpace(playerBubble.Input.text)){
                     groupTyping=false;DraftPause.End();GameState.SetCurrentState(1,GameState.State.Gameplay,false);
                     playerBubble.Show("");playerBubble.SetVisible(false);phase=Phase.Reading;phaseFrame=Time.frameCount;
                     npcBubble.Note("Enter to speak   •   Tab to listen   •   Esc to leave");
@@ -64,6 +64,7 @@ namespace Mirthwood.Echoes
                 if(paused&&!GameState.IsPaused)GameState.Pause();
                 return;
             }
+            if(addressee!=null&&!PairPresent()){Close();return;}
             gathering.Tick();
             foreach(var g in gathering.Guests.ToArray())if(g.Actor==null&&!g.Resolving)host.StartCoroutine(ResolveGuest(g,gathering));
             var seated=Participants();
@@ -88,6 +89,14 @@ namespace Mirthwood.Echoes
                 groupParting=true;departingGuest=null;npcBubble.Note("Enter to leave");
             }
             if(groupTyping){
+                if(addressee!=null){
+                    if(Input.GetKeyDown(KeyCode.Tab)){
+                        addressee=seated.First(g=>g!=addressee);
+                        JoinHint();
+                        playerBubble.Input.ActivateInputField();
+                    }
+                    return;
+                }
                 if(Input.GetKeyDown(KeyCode.Tab)&&string.IsNullOrWhiteSpace(playerBubble.Input.text)){
                     groupTyping=false;DraftPause.End();GameState.SetCurrentState(1,GameState.State.Gameplay,false);
                     playerBubble.Show("");playerBubble.SetVisible(false);BeginGroupReply();
@@ -97,6 +106,14 @@ namespace Mirthwood.Echoes
             if(Time.frameCount==phaseFrame)return;
             if(groupParting){
                 if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter))Close();
+                return;
+            }
+            if(addressee!=null){
+                // Wait for this exact turn to be graded before accepting another.
+                if(busy)return;
+                if(groupLastSpeaker=="player"){
+                    if(Input.GetKeyDown(KeyCode.Tab))BeginGroupReply();
+                }else if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter))WriteToGroup();
                 return;
             }
             if(key.IsDown()){gathering.Invite();return;}
@@ -168,18 +185,20 @@ namespace Mirthwood.Echoes
             if(active!=null){active.Abort();active=null;}
             busy=false;nextGroupReply=0;groupReplies=0;groupTyping=true;
             GameState.SetCurrentState(1,GameState.State.UI,false);Edit("");groupRevision++;
-            playerBubble.Note("Enter to speak   •   Esc to leave");
+            if(addressee!=null)JoinHint();else playerBubble.Note("Enter to speak   •   Esc to leave");
         }
         void SubmitGroup(string words)
         {
             if(!groupReady||!groupTyping)return;
+            if(addressee!=null&&!PairPresent()){Close();return;}
             if(string.IsNullOrWhiteSpace(words)){host.StartCoroutine(Refocus(generation));return;}
             var seated=Participants();
             var named=seated.Where(g=>System.Text.RegularExpressions.Regex.IsMatch(words,
                 @"\b"+System.Text.RegularExpressions.Regex.Escape(g.Npc.CharacterInfo.name)+@"\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToArray();
             if(named.Length>1)named=named.Where(g=>System.Text.RegularExpressions.Regex.IsMatch(words.TrimStart(),
                 "^"+System.Text.RegularExpressions.Regex.Escape(g.Npc.CharacterInfo.name)+@"\s*[,!?]",System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToArray();
-            string addressed=named.Length==1?named[0].Actor:"group";
+            // The visible recipient wins over a passing mention of the other resident.
+            string addressed=addressee?.Actor??(named.Length==1?named[0].Actor:"group");
             // A player answering a resident's question gives that resident priority even without repeating their name.
             if(groupTo!="player"||System.Text.RegularExpressions.Regex.IsMatch(words,@"\b(both|everyone|anyone|either of you|all of you)\b",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase))invitedAnswer=null;
@@ -223,7 +242,7 @@ namespace Mirthwood.Echoes
             SelectSpeaker(nextGuest);
             if(npcBubble==null){Close();return;}
             busy=true;phase=Phase.Waiting;phaseFrame=Time.frameCount;waitStarted=Time.unscaledTime;waitingDots=1;npcBubble.Show(".");
-            npcBubble.Note("Enter to speak   •   Esc to leave");
+            npcBubble.Note(addressee!=null?"Esc to leave":"Enter to speak   •   Esc to leave");
             host.StartCoroutine(GetGroupReply(nextGuest,gathering,++groupRevision));
         }
         JObject GroupRequest(GroupGathering.Guest guest,GroupGathering group,GroupGathering.Guest[] present)
@@ -234,9 +253,11 @@ namespace Mirthwood.Echoes
             groupCues.TryGetValue(guest.Actor,out var cue);
             var awareness=WorldAwareness.Capture(guest.Npc,guest.Interruption?.AtStart);
             string head=awareness==null?NativeCues.Head:(string)awareness["world"]["cueHead"];
-            return pendingGroupTurn=new JObject{["id"]=Guid.NewGuid().ToString(),["campaign"]=groupCampaign,["actor"]=guest.Actor,
+            pendingGroupTurn=new JObject{["id"]=Guid.NewGuid().ToString(),["campaign"]=groupCampaign,["actor"]=guest.Actor,
                 ["audience"]=audience,["session"]=group.Session,["head"]=string.IsNullOrEmpty(head)?null:head,["cue"]=cue,
-                ["worldAwareness"]=awareness};
+                ["worldAwareness"]=awareness,["speechVoice"]=ConversationSpeech.PreviewVoice(guest.Npc)};
+            if(overheard!=null)pendingGroupTurn["overheard"]=overheard;
+            return pendingGroupTurn;
         }
         IEnumerator GetGroupReply(GroupGathering.Guest guest,GroupGathering group,int revision)
         {
@@ -271,7 +292,7 @@ namespace Mirthwood.Echoes
             if(group!=gathering||revision!=groupRevision)yield break;
             var seated=Participants();
             if(!seated.Contains(guest)){GroupRetry("The speaker has left.");yield break;}
-            if(seated.Any(g=>!g.SameResident)){Close();yield break;}
+            if(seated.Any(g=>!g.SameResident)||addressee!=null&&!PairPresent()){Close();yield break;}
             if(!payload["audience"].Values<string>().SequenceEqual(seated.Select(g=>g.Actor))){
                 pendingGroupTurn=null;GroupRetry("The gathering has changed.");yield break;
             }
@@ -280,12 +301,25 @@ namespace Mirthwood.Echoes
             if(string.IsNullOrWhiteSpace(words)){GroupRetry("The resident had nothing to say.");yield break;}
             if(addressed!="group"&&addressed!="player"&&!seated.Any(g=>g.Actor==addressed)){GroupRetry("The person they were addressing has left.");yield break;}
             var player=PlayerCharacterController.Instance;
+            if(addressee!=null&&(guest!=addressee||!guest.Unique||groupLastSpeaker!="player"||
+                groupTo!=guest.Actor||(string)answer["previous"]!=groupLastId)){
+                GroupRetry("Could not verify the listener or last line.");yield break;
+            }
             TalkResult native=null;
             if(groupLastSpeaker=="player"&&(groupTo=="group"||groupTo==guest.Actor)&&(string)answer["previous"]==groupLastId){
                 groupRuns.TryGetValue(guest.Actor,out float run);
                 native=GroupSocialTurn.Apply(group.Session,groupSequence,guest,player,(string)answer["receivedTopic"],
                     (int?)answer["positiveDesireCostPercent"]??100,run);
                 if(native!=null)groupRuns[guest.Actor]=native.PositiveRun;
+                else if(addressee!=null&&(string)answer["receivedTopic"]!="None"){
+                    // The native card may already have changed the relationship.
+                    // Keep the accepted line and receipt, but never offer to replay it.
+                    pendingGroupTurn=null;busy=false;waitingDots=0;nextGroupReply=0;
+                    groupParting=true;phase=Phase.Reading;phaseFrame=Time.frameCount;
+                    npcBubble.SetVisible(false);
+                    playerBubble.Note("Reaction unconfirmed. Enter to leave.");
+                    yield break;
+                }
             }
             bool playerParting=groupLastSpeaker=="player"&&(string)answer["previous"]==groupLastId&&(bool?)answer["playerParting"]==true;
             bool leaves=(string)native?.Handoff?["kind"]=="ended";
@@ -305,7 +339,7 @@ namespace Mirthwood.Echoes
             groupTurns[guest.Actor]=groupTurns.TryGetValue(guest.Actor,out int count)?count+1:1;
             busy=false;waitingDots=0;phase=Phase.Reading;phaseFrame=Time.frameCount;groupReplies++;
             playerBubble.SetVisible(false);npcBubble.Show(words);
-            string hint=groupParting?"Enter to leave":"Enter to speak   •   Tab to listen   •   Esc to leave";
+            string hint=groupParting?"Enter to leave":addressee!=null?"Enter to speak   •   Esc to leave":"Enter to speak   •   Tab to listen   •   Esc to leave";
             npcBubble.Note(hint);speech.Say(id,guest.Npc,words,(heard,partial)=>{
                 if(group==gathering&&groupRevision==revision&&groupLastId==id&&resident==guest.Npc){npcBubble.ShowSpoken(words,heard,partial);npcBubble.Note(hint);}
             },false);
@@ -328,11 +362,12 @@ namespace Mirthwood.Echoes
         {
             groupProbe?.Invoke(reason);
             busy=false;waitingDots=0;phase=Phase.Reading;phaseFrame=Time.frameCount;nextGroupReply=0;
-            npcBubble.Show("…");npcBubble.Note(reason+"  Tab to retry   •   Enter to speak");
+            npcBubble.Show("…");npcBubble.Note(reason+(addressee!=null?"  Tab to retry   •   Esc to leave":"  Tab to retry   •   Enter to speak"));
         }
         void ReleaseGroup()
         {
             if(gathering==null)return;
+            overheard=null;addressee=null;
             groupRevision++;gathering.Close();gathering=null;departingGuest=null;
             pendingGroupTurn=null;
             groupReady=groupTyping=groupParting=false;groupCampaign=groupLastId=groupLastSpeaker=groupTo=invitedAnswer=null;

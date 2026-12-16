@@ -2,6 +2,15 @@
 
 ## Inbox
 
+- [ ] Keep nearby conversations in step with spoken dialogue.
+  2026-12-15 · Prepare 0.9.2 for both editions. Recognize the original 0.9.1 game plugin on first launch and keep independently modified copies intact.
+  2026-12-15 · The next resident caption and its social effect now wait for speech to finish across nearby pairs. Swift can return one wrapped resident reply. Nearby speakers pause for 480 ms and automatic pitch stays within one semitone of the reference voice. Check turn order, captions and playback together in Brightoak.
+  2026-12-15 · Eight spoken turns between Drystan and Aldebrand played in order in the Brightoak test. Keep short interjections like Farrah’s “Ah...” with the following words for speech synthesis while preserving the original caption.
+
+- [ ] Reduce dialogue startup time. Target one second from submission to first audible NPC words.
+  2026-12-15 · Test Swift’s shared opening before the native reaction, recover unrecognized topics and bound short voice clips. Measure from submission to the first nonzero NPC audio signal with player speech enabled.
+  2026-12-15 · Local standalone work adds streamed voice sections, early preparation, immediate selected captions and timing diagnostics. Measure live provider and game audio separately before release.
+
 - [ ] Provide a standalone Windows package with one-key chat setup, built-in speech and private local memory.
   On 2026-12-14 the Windows companion, PostgreSQL and Pocket TTS passed isolated startup, spoken dialogue, shutdown and reopen checks. The cast and narrator generated 33 distinct clips. A live Steam playthrough and provider test remain open.
 
