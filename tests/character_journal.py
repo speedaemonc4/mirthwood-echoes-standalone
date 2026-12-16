@@ -160,6 +160,7 @@ def main(package,game_assets):
                 a,b=[next(x["key"] for x in roster if x["owner"]==owner) for owner in ("East-NPC","West-NPC")]
                 left,right=prefix+"/"+a,prefix+"/"+b
                 prof=api(left+"/profile")["profile"]
+                assert prof.get("origin")=="Turien" and prof.get("job")=="Baker", "Missing native origin or occupation before prompt construction"
                 assert [x["reading"] for x in prof["axes"]]==["Leans calm","Strongly genial","Leans cautious","Balanced","Leans passive"]
                 assert prof["socialNeed"]=="Low" and prof["liked"]==["Light Ale","Custard"] and "Vintage" in prof["disliked"]
                 assert "Small Talk" in prof["topicFit"]["closer"] and "Leisure" in prof["topicFit"]["farther"]
