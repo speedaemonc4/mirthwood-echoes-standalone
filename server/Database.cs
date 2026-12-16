@@ -77,7 +77,8 @@ public sealed class Database(NpgsqlDataSource source)
                 campaign text, actor text, source_type text, source_id uuid, day int NOT NULL, axis smallint NOT NULL CHECK(axis BETWEEN 0 AND 4),
                 direction smallint NOT NULL CHECK(direction IN (-1,1)), reason text NOT NULL, recorded timestamptz NOT NULL DEFAULT now(),
                 PRIMARY KEY(campaign,actor,source_type,source_id), FOREIGN KEY(campaign,actor) REFERENCES actors(campaign,key));
-            UPDATE turns SET state='interrupted' WHERE state='pending';
+            UPDATE turns SET state=CASE WHEN talk->>'openingOnly'='true' THEN 'ready' ELSE 'interrupted' END
+                WHERE state='pending';
             """);
         cmd.CommandText += CueHistory.Schema + CharacterKnowledge.Schema + DialogueRetention.Schema + DialogueRecaps.Schema;
         cmd.CommandText += """

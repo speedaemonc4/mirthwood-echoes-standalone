@@ -77,7 +77,7 @@ Use the same native brown overhead speech bubble for both speakers. The talk key
 ## Releases
 
 - Each authorized push or merge to `dev` publishes a beta GitHub pre-release. Each authorized push or merge to `mirthwood-echoes` publishes a normal release. That push or merge authorizes its release; no separate release instruction is needed. `unstable` has no release.
-- Take the tag, beta number, asset name and build command from `scripts/release-plan.py`. Keep the `Mirthwood-Echoes` release filenames. A release never authorizes a version bump.
+- Take the tag, beta number, asset name and build command from `scripts/release-plan.py`. Keep the `Mirthwood-Echoes` release filenames. For each new release cycle, increase the patch version by one unless the maintainer specifies otherwise. Keep both editions on the same base version through beta, stable and player packaging.
 - Release notes list only player-facing changes. Agents follow the `dwemer-plugin-release` skill.
 
 ## Testing budget and shared test resources

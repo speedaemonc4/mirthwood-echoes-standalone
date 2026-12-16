@@ -19,7 +19,7 @@ namespace Mirthwood.Echoes
             internal NPCChatController Chat;
             internal NavMeshAgent Agent;
             internal Vector3 Spot,PreviousDestination,PreviousFacing;
-            internal bool HadPath,WasStopped,Arrived,Resolving,Unique;
+            internal bool InPlace,HadPath,WasStopped,Arrived,Resolving,Unique;
             internal float StopDistance,Until;
             internal string Actor,Owner,NativeId;
             internal WorldAwareness.Interruption Interruption;
@@ -171,6 +171,11 @@ namespace Mirthwood.Echoes
         {
             Guests.Remove(g);
             g.Interruption=null;
+            // Joining two residents never acquires their routes or agent settings.
+            if(g.InPlace){
+                if(Available(g.Npc))g.Npc.DataContainer.data.SetFacingDirection(g.PreviousFacing);
+                return;
+            }
             if(!g.Agent||!g.Agent.isActiveAndEnabled||!g.Agent.isOnNavMesh)return;
             g.Agent.stoppingDistance=g.StopDistance;
             if(!Available(g.Npc))return;

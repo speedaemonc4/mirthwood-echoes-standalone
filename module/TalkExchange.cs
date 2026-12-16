@@ -45,7 +45,10 @@ namespace Mirthwood.Echoes
         JObject Current()
         {
             var data=Read();
-            var load=(string)data?["context"]?["session"]??(string)data?["worldAwareness"]?["world"]?["memorySession"];
+            // An unavailable native context is persisted as JSON null, a JValue on reload.
+            var context=data?["context"] as JObject;
+            var awareness=data?["worldAwareness"] as JObject;
+            var load=(string)context?["session"]??(string)(awareness?["world"] as JObject)?["memorySession"];
             if(load!=null && load!=NativeCues.Session && SavedResult((string)data["id"])==null){
                 File.Delete(path);return null;
             }

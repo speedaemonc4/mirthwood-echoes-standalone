@@ -13,13 +13,16 @@ namespace Mirthwood.Echoes
                     .Replace("-", "").ToLowerInvariant();
         }
 
-        // Keep the automatic player index and identity-derived pitch stable across releases.
+        // Keep the automatic player index and the resident voice pool stable.
         internal static int Index(string birth,string player,string owner,string native,int count,out int pitch)
         {
             using(var sha=SHA256.Create())
             {
                 var hash=sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n",birth,player,owner,native)));
                 pitch=((hash[2]<<8)|hash[3])%5-2;
+                // Keep most residents at the recorded pitch. Only the outer two
+                // buckets shift by one semitone. Manual player overrides stay separate.
+                if(owner!="player")pitch/=2;
                 return ((hash[0]<<8)|hash[1])%count;
             }
         }
