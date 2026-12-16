@@ -18,6 +18,7 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from foundation_smoke import fixture_save, free_port, Model
 from quest_dialogue import check_quest_guards
+from town_knowledge import add_residents, check_rotation, check_towns
 
 here = Path(__file__).resolve().parent
 package = Path(sys.argv[1]).resolve()
@@ -81,10 +82,12 @@ def check_recall(world, say, resident, twin):
         assert ready["state"] == "ready" and api("/api/dialogue/prepare", packet) == ready
         calls = [c for c in Model.calls[start:] if c["messages"][1]["content"] == words]
         assert len(calls) == 1
+        prompt = calls[0]["messages"][0]["content"]
+        assert "homeDetail" not in prompt and "Hazy Hag" not in prompt
         if reply:
             assert api("/api/dialogue/finish", dict(packet, reaction="neutral"))["state"] == "complete"
             return packet["id"]
-        prompt = calls[0]["messages"][0]["content"].split("\nRecall: ", 1)[1]
+        prompt = prompt.split("\nRecall: ", 1)[1]
         return json.JSONDecoder().raw_decode(prompt)[0].get("conversationRecaps", [])
 
     lantern = "Where did you hide the amber lantern?"
@@ -142,6 +145,11 @@ def check(root, model):
     saves.mkdir()
     created = "2025-01-02T12:00:00"
     slot = fixture_save(saves, 0, created).rename(saves / "slot0.savegame")
+    # Same scene and player throughout. The two Millers even share a native ID.
+    save = json.loads(slot.read_bytes())
+    rows = save["saveData"]
+    add_residents(rows)
+    slot.write_text(json.dumps(save))
     original = slot.read_bytes()
     (saves / "Slot9999999999.savegame").write_text("ignore invalid slot")
     with start(root) as child:
@@ -156,7 +164,7 @@ def check(root, model):
             assert hashlib.sha256((game / entry["path"]).read_bytes()).hexdigest().upper() == entry["sha256"]
         api("/api/providers/ploofy", {"defaultModel": "swift", "apiKey": "fixture-only"}, "PUT", 204)
         endpoint = f"http://127.0.0.1:{model.server_port}/v1/chat/completions"
-        api("/api/providers/openai_compatible", dict(defaultModel="test", endpoint=endpoint, apiKey="loopback-only"), "PUT", 204)
+        api("/api/providers/openai_compatible", dict(defaultModel="test", memory="journal", endpoint=endpoint, apiKey="loopback-only"), "PUT", 204)
         assert not api("/api/control/runtime")["needsProvider"]
         api("/api/control/game", {})
         assert child.stdout.readline().strip() == "intercepted"
@@ -204,7 +212,9 @@ def check(root, model):
         assert api("/api/dialogue", line)[-1]["type"] == "done"
         assert api("/api/dialogue", line)[-1]["cached"]
         assert len(Model.calls) == 1
+        assert "Hazy Hag" not in Model.calls[0]["messages"][0]["content"]
         check_quest_guards(api, Model, say, twin, print)
+
         group = dict(campaign=campaign, actor=a, audience=[a,twin], session=str(uuid.uuid4()))
         for bad in [False, {"speech":"test"}, "x"*651]:
             Model.samples["group speaker"] = json.dumps(dict(words=bad, ownTopic="Small Talk"))
@@ -212,7 +222,30 @@ def check(root, model):
         Model.samples["group speaker"] = json.dumps(dict(words="Hello there.", to=twin, ownTopic="Small Talk", farewell="x"*1205))
         result = api("/api/dialogue/group", group)
         assert result["to"] == twin and result["words"] == "Hello there." and result["farewell"] == ""
+        Model.samples["passing speaker"] = "Good morning."
+        address = dict(id=str(uuid.uuid4()), target=dict(world=world, owner="East-NPC", nativeId="twin"),
+                       card="Small Talk", cue="Greet the player.")
+        assert api("/api/dialogue/address", address)["line"] == "Good morning."
+        check_towns(api, Model, campaign, roster, dict(world, cueHead=None))
         check_recall(world, say, a, twin)
+        check_rotation(api, Model, campaign, roster, world)
+        # Exercise a non-dialogue request even if no asynchronous recap ran.
+        story = api(f"/api/saves/{campaign}/characters/{a}/backstory", {})
+        assert story["model"] == "journal"
+        heading = "Everyday background in the Free Lands"
+        details = ("no central government or armies", "little protection from monsters and predators",
+                   "Anya", "Elven", "Kelsyr")
+        for call in Model.calls:
+            system, user = call["messages"]
+            expected = 0 if call["model"] == "journal" else 1
+            assert system["content"].count(heading) == expected
+            assert heading not in user["content"]
+            if expected:
+                background, separator, instructions = system["content"].partition("\n\n")
+                assert separator and instructions and background.startswith(heading)
+                assert all(detail in background for detail in details)
+                assert not any(place in background for place in ("Hazy Hag", "Brightoak", "Ashmire", "Crossroads", "Greyshore"))
+        print("PASS shared world background in dialogue only, excluded from journal")
         assert slot.read_bytes() == original
         print("PASS save import, oversized slot ignored, dialogue replay, group recipient and malformed speech")
         plugin = game / "BepInEx/plugins/MirthwoodEchoes/Mirthwood.Echoes.dll"

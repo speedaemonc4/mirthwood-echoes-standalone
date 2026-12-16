@@ -262,7 +262,13 @@ internal static class Program
                 index(Birth, PlayerId, "player", PlayerId, female.Length, out _) == oldPlayerHash % female.Length,
                 "Automatic player selection changed.");
         index(Birth, PlayerId, "owner", "after", male.Length, out int residentPitch);
-        Require(residentPitch == -2, "Resident pitch changed.");
+        Require(residentPitch == -1, "Low pitch should stay within one semitone.");
+        var pitches = new HashSet<int>();
+        for(int i=0;i<128;i++){
+            index(Birth, PlayerId, "owner", "resident-"+i, male.Length, out int level);
+            pitches.Add(level);
+        }
+        Require(pitches.SetEquals(new[]{-1,0,1}), "Unexpected automatic resident pitch range.");
         string Pick(JObject settings, out int pitch) => playerVoice(settings, campaign, male[automatic], male, female, out pitch);
         Require(Pick(null, out int pitch) == male[automatic] && pitch == 0, "Fresh player changed.");
         var settings = new JObject { ["default"] = new JObject { ["voice"] = female[0], ["pitch"] = -2 } };

@@ -164,7 +164,7 @@ namespace Mirthwood.Echoes
         JObject Envelope(string id)=>new JObject{["id"]=id,["campaign"]=campaign,["actor"]=actor,["key"]=key,["session"]=session};
         static void AnchorTurn(JObject body)
         {
-            if((string)body["worldAwareness"]?["world"]?["memorySession"]==NativeCues.Session)
+            if(InteractionHooks.Compatible && (string)body["worldAwareness"]?["world"]?["memorySession"]==NativeCues.Session)
                 NativeCues.Record("talk",new JArray(),(string)body["id"]);
         }
         internal void Submit(string text)

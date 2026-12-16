@@ -166,6 +166,17 @@ namespace Mirthwood.Echoes
             return geometry;
         }
 
+        internal static bool SameInterior(Vector3 first, Vector3 second) =>
+            ArchitectureAt(first, WorldGeometry(), out var a) && a.Room != null && SameWorkFloor(first, second);
+
+        internal static bool SameWorkFloor(Vector3 first, Vector3 second)
+        {
+            var world = WorldGeometry();
+            bool inside = ArchitectureAt(first, world, out var a);
+            if (inside != ArchitectureAt(second, world, out var b)) return false;
+            return !inside || a.Room != null && a.Room.Level == b.Room?.Level;
+        }
+
         internal static IEnumerable<CalendarContextMenu> CalendarPosters() => WorldGeometry().Posters;
 
         readonly struct Surroundings

@@ -28,10 +28,16 @@ public sealed class NativeProfile
         var data = Path.Combine(paths.Game, "Mirthwood_Data");
         var assembly = Digest(Path.Combine(data,"Managed","Assembly-CSharp.dll"));
         if (assembly is null) return;
-        // Both builds use the same catalog. Never mix resources between builds.
-        bool updated = assembly == "A8AB3D987D5FE21929149B8B5DC21DACD6FE5589529E66BC0CD118073F2402A4";
-        knownAssembly = updated || assembly.Equals(catalog.S("assemblySha256"),StringComparison.OrdinalIgnoreCase);
-        var assets = updated ? "058ED956E53E243A2F6FCBF2F4CEFF94972A9D9E9A6BC4515144FADC19C26B28" : catalog.S("resourcesSha256");
+        // The same labels and weights are valid only for these matched build pairs.
+        var assets = assembly switch {
+            "9CEECFEA48C3513A4455346F480989B884A783E25595D9884E97071A9641E33B" => // Steam 1.2.9
+                "98E912CC5CC34DC2083CB5DCDFCD1736663ACFDFEB965A8002A69D3E1C60945C",
+            "A8AB3D987D5FE21929149B8B5DC21DACD6FE5589529E66BC0CD118073F2402A4" => // Steam 1.2.8
+                "058ED956E53E243A2F6FCBF2F4CEFF94972A9D9E9A6BC4515144FADC19C26B28",
+            _ when assembly.Equals(catalog.S("assemblySha256"),StringComparison.OrdinalIgnoreCase) => catalog.S("resourcesSha256"),
+            _ => null
+        };
+        knownAssembly = assets!=null;
         knownAssets = knownAssembly && Digest(Path.Combine(data,"resources.assets"))?.Equals(assets,StringComparison.OrdinalIgnoreCase)==true;
     }
 

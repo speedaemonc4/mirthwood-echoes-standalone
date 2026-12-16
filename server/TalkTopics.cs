@@ -15,6 +15,19 @@ public static class TalkTopics
         return modelTopic=="None"?"Small Talk":modelTopic;
     }
 
+    // Accept common label spellings and reserve Small Talk for unclear spoken topics.
+    // Preserve native eligibility checks, including action-only and gated cards.
+    public static string ResolveSwift(string? label,string words,System.Text.Json.Nodes.JsonArray? cards=null)
+    {
+        string key=string.Concat((label??"").Where(c=>!char.IsWhiteSpace(c)&&c!='_'&&c!='-')).ToLowerInvariant();
+        string topic=key switch {
+            "leisure"=>"Leisure","intellectual"=>"Intellectual","deep"=>"Deep","dumb"=>"Dumb",
+            "rumors" or "rumours"=>"Rumors","complain"=>"Complain","cheerup"=>"Cheer Up",
+            "otherinteraction"=>"Other Interaction","none"=>"None",_=>"Small Talk"
+        };
+        return Resolve(topic,words,cards);
+    }
+
     static bool SilentAction(string words)
     {
         var spans=Mirthwood.Echoes.ActionNotation.Find(words);

@@ -67,7 +67,7 @@ foreach($file in $manifest.files){
         throw "Game payload mismatch for $($file.path)"
     }
 }
-Copy-Item -LiteralPath (Join-Path $root 'docs/Standalone.md') -Destination (Join-Path $package 'READ ME FIRST.txt')
+Copy-Item -LiteralPath (Join-Path $root 'docs/Standalone.md') -Destination (Join-Path $package 'HOW TO INSTALL - READ ME FIRST.txt')
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $package
 $notices=Join-Path $package 'notices'
 [IO.Directory]::CreateDirectory($notices) | Out-Null
