@@ -11,7 +11,7 @@ Talk to Mirthwood residents in your own words. They can remember earlier exchang
 
 The Windows x64 package includes the game plugin, BepInEx, a local server, PostgreSQL, the .NET runtimes, and Pocket TTS with 32 cast voices and a narrator. The companion starts these components automatically. Speech runs on your PC. Your selected text provider receives dialogue and memory requests.
 
-## Playing the test build
+## Installing and playing
 
 This repository contains source code. The playable ZIP is built separately. **Download ZIP** under GitHub’s **Code** menu gives you the source tree.
 
@@ -41,7 +41,7 @@ $receipt = Read-Host 'Full path to the passing receipt.json'
 pwsh -File scripts/Build-Standalone.ps1 -Receipt $receipt -Destination D:\Builds\EchoesStandalone -SpeechCache D:\Builds\EchoesSpeechCache
 ```
 
-Version 0.9.1 builds the same Steam plugin for both editions. When switching editions, close the other one before starting Echoes. A fresh profile recognizes the published 0.9.0 plugin and preserves independently changed files. Use the original ZIP only as the loader source.
+The standalone build uses the same Steam plugin for both editions. When switching editions, close the other one before starting Echoes. A fresh profile recognizes the published 0.9.0 and 0.9.1 plugins and preserves independently changed files. Use the original ZIP only as the loader source.
 
 The [packager](scripts/Build-Standalone.ps1) checks the full server package and verifies every file in the resulting ZIP. For testing, run `python -B tests/standalone/smoke.py <extracted-package-folder> <temporary-parent-folder>` using existing directories. The smoke test uses synthetic saves, a test database, and a local model fixture. It intercepts the request to start Steam.
 
