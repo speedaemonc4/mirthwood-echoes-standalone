@@ -234,7 +234,7 @@ def check(root, model):
         assert story["model"] == "journal"
         heading = "Everyday background in the Free Lands"
         details = ("no central government or armies", "little protection from monsters and predators",
-                   "Anya", "Elven", "Kelsyr")
+                   "Anya", "nobody knows who left the ruins", "Kelsyr")
         for call in Model.calls:
             system, user = call["messages"]
             expected = 0 if call["model"] == "journal" else 1
@@ -245,7 +245,7 @@ def check(root, model):
                 assert separator and instructions and background.startswith(heading)
                 assert all(detail in background for detail in details)
                 assert not any(place in background for place in ("Hazy Hag", "Brightoak", "Ashmire", "Crossroads", "Greyshore"))
-        print("PASS shared world background in dialogue only, excluded from journal")
+        print("PASS dialogue guidance stays out of the journal")
         assert slot.read_bytes() == original
         print("PASS save import, oversized slot ignored, dialogue replay, group recipient and malformed speech")
         plugin = game / "BepInEx/plugins/MirthwoodEchoes/Mirthwood.Echoes.dll"

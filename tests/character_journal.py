@@ -171,6 +171,9 @@ def main(package,game_assets):
                 written=api(left+"/backstory",{});again=api(left+"/backstory",{})
                 assert written==again and written["model"]=="historian" and len(Writer.calls)==1
                 facts=json.loads(Writer.calls[0]["messages"][1]["content"]);assert facts["town"]=="Brightoak" and facts["origin"]=="Turien" and facts["job"]=="Baker"
+                setting=Writer.calls[0]["messages"][0]["content"]
+                assert "service to the crown" in setting and "reclusive Elves" not in setting
+                assert "originCustoms" not in facts and "tradeHearsay" not in facts
                 print("PASS readable native temperament, signed axes, changing social need and class-specific gifts; grounded, missing-only backstory and memory override.",flush=True)
                 world={"slot":0,"created":created,"player":"p","day":10,"yearLength":100}
                 def beat(day):world["day"]=day;api("module/heartbeat",{"version":"test","world":world})
@@ -183,6 +186,9 @@ def main(package,game_assets):
                 turn=str(uuid.uuid4());beat(10)
                 msg={"campaign":campaign,"actor":a,"id":turn,"text":"I promise to deliver flour tomorrow.","liveTopicFit":{"closer":["Leisure"],"farther":["Deep"]}}
                 assert api("dialogue",msg)[-1]["type"]=="done";assert api("dialogue",msg)[-1]["cached"]
+                dialogue=Writer.calls[-1]["messages"][0]["content"]
+                assert "service to the crown" in dialogue and "Kelsyr trades" in dialogue
+                assert "reclusive Elves" not in dialogue
                 assert "AI-generated backstory" in Writer.calls[-1]["messages"][0]["content"] and "currentTopicFitIncludingMood" in Writer.calls[-1]["messages"][0]["content"]
                 mark={"id":turn,"sourceType":"turn","axis":1,"direction":1,"reason":"The player made a personal promise."}
                 api(right+"/personality",mark,expected=404);api(left+"/personality",mark,expected=204);api(left+"/personality",mark,expected=409)
