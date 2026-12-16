@@ -3,6 +3,7 @@
 ## Inbox
 
 - [ ] Ground resident speech and new backstories in the developer’s world history.
+  2026-12-16 · Prepare 0.9.4 with Steam 1.2.10 resident profiles and support for upgrading the original 0.9.3 plugin from a fresh profile.
   2026-12-16 · Separate shared beliefs and distant reports from customs tied to recorded origins and trades. Check speaker boundaries and saved histories in both editions.
 
 - [ ] Keep nearby conversations in step with spoken dialogue.
