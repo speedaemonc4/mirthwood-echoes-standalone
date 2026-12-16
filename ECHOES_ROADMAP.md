@@ -3,6 +3,7 @@
 ## Inbox
 
 - [ ] Keep nearby conversations in step with spoken dialogue.
+  2026-12-15 · Prepare 0.9.3 for both editions. A fresh profile can upgrade the verified 0.9.2 plugin while preserving modified copies.
   2026-12-15 · Prepare 0.9.2 for both editions. Recognize the original 0.9.1 game plugin on first launch and keep independently modified copies intact.
   2026-12-15 · The next resident caption and its social effect now wait for speech to finish across nearby pairs. Swift can return one wrapped resident reply. Nearby speakers pause for 480 ms and automatic pitch stays within one semitone of the reference voice. Check turn order, captions and playback together in Brightoak.
   2026-12-15 · Eight spoken turns between Drystan and Aldebrand played in order in the Brightoak test. Keep short interjections like Farrah’s “Ah...” with the following words for speech synthesis while preserving the original caption.
